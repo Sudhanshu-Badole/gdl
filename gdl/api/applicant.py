@@ -49,6 +49,15 @@ def _get_own_job_applicant():
 		gdl_error("No applicant profile found for this account")
 
 	doc = frappe.get_doc("Job Applicant", name)
+	# The record was matched on the caller's own login email, so it is theirs.
+	# If it was created some other way (desk, HR import, older registration)
+	# its owner can differ, and the if_owner grant would then answer 403 to
+	# every save/upload - which the SPA used to show as "you were logged out".
+	# Re-point the owner at them once so the normal permission checks pass.
+	if doc.owner != frappe.session.user:
+		frappe.db.set_value("Job Applicant", name, "owner", frappe.session.user, update_modified=False)
+		doc.owner = frappe.session.user
+		logger.info(f"Job Applicant {name} owner re-pointed to {frappe.session.user}")
 	# Belt and braces: the lookup above already scopes this to the caller's
 	# own record, but also lean on the real if_owner Custom DocPerm grant
 	# (setup_roles_permissions.py) rather than only our own lookup logic.

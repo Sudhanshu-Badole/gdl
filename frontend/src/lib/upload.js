@@ -3,7 +3,7 @@
 // frappe.request.files["file"] + frappe.form_dict, which requires an actual
 // FormData body. Mirrors call.js's CSRF header and 401/403-redirect/error
 // handling exactly so callers can treat the two helpers the same way.
-import router from "../router";
+import { redirectIfLoggedOut } from "./sessionGuard";
 
 export default async function upload(method, file, extraFields = {}) {
 	const formData = new FormData();
@@ -60,8 +60,8 @@ export default async function upload(method, file, extraFields = {}) {
 	e.exc = exception;
 	e.messages = messages;
 
-	if ([401, 403].includes(res.status) && router.currentRoute.value.name !== "Login") {
-		router.push("/e-recruitment/login");
+	if ([401, 403].includes(res.status)) {
+		await redirectIfLoggedOut();
 	}
 	throw e;
 }

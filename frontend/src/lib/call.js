@@ -4,7 +4,7 @@
 // build time from a separate installed app.
 // Original author: Gavin D'souza <gavin@frappe.io>
 
-import router from '@/router';
+import { redirectIfLoggedOut } from './sessionGuard';
 import { notify } from './feedback';
 
 export default async function call(method, args) {
@@ -83,11 +83,8 @@ export default async function call(method, args) {
 		updateState(this, null, e.messages.join('\n'));
 		if (res.status >= 500) notify('Something went wrong on our side. Please try again.', 'error');
 
-		if (
-			[401, 403].includes(res.status) &&
-			router.currentRoute.value.name !== 'Login'
-		) {
-			router.push('/e-recruitment/login');
+		if ([401, 403].includes(res.status)) {
+			await redirectIfLoggedOut();
 		}
 		throw e;
 	}
