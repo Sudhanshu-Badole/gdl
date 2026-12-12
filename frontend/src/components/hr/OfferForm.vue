@@ -8,6 +8,14 @@
 					<option v-for="d in designations" :key="d.name" :value="d.name">{{ d.name }}</option>
 				</select>
 			</div>
+			<div v-if="form.designation && allowances.length" class="sm:col-span-2 rounded-md border border-gray-200 bg-white p-3">
+				<p class="text-xs font-semibold uppercase tracking-wide text-body">Allowances for this position</p>
+				<p class="mt-1 text-sm text-ink">{{ allowances.map((a) => a.allowance_type).join(", ") }}</p>
+				<p class="mt-1 text-xs text-body">
+					The letter lists these by name only. Rates ({{ allowances.map((a) => a.percentage ? `${a.percentage}%` : (a.amount ? `Nu. ${a.amount}` : "-")).join(" / ") }}) are saved on the offer.
+					Edit them under Designation &gt; Offer Allowances.
+				</p>
+			</div>
 			<div>
 				<label class="mb-1 block text-sm font-medium text-ink">Department</label>
 				<select v-model="form.department" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm">
@@ -59,7 +67,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, watch } from "vue";
 import call from "../../lib/call";
 
 const props = defineProps({
@@ -75,11 +83,12 @@ const form = ref({
 	designation: "",
 	department: "",
 	reporting_manager: "",
-	company: "GreenDigital Ltd",
+	company: "GreenDigital Limited",
 	salary: null,
 	joining_date: "",
 	response_deadline: "",
 });
+const allowances = ref([]);
 const saving = ref(false);
 const error = ref("");
 
@@ -93,6 +102,20 @@ onMounted(async () => {
 	departments.value = dept || [];
 	users.value = u || [];
 });
+
+watch(
+	() => form.value.designation,
+	async (designation) => {
+		allowances.value = [];
+		if (!designation) return;
+		try {
+			const res = await call("gdl.api.hr_offer.get_allowances", { designation });
+			allowances.value = res?.data || [];
+		} catch {
+			// preview only
+		}
+	}
+);
 
 async function save() {
 	saving.value = true;

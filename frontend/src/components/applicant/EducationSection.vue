@@ -23,6 +23,9 @@
 			<div v-for="row in rows" :key="row.name" class="flex items-center justify-between border-b border-gray-100 pb-3">
 				<div>
 					<p class="font-medium text-ink">{{ row.qualification }} - {{ row.institution_name }}</p>
+					<p v-if="row.qualification_level || row.major" class="text-xs text-body">
+						{{ row.qualification_level }}<template v-if="row.major"> · {{ row.major }}</template>
+					</p>
 					<p class="text-xs text-body">
 						{{ row.start_date || "" }}<template v-if="row.completion_date"> - {{ row.completion_date }}</template>
 						<template v-if="row.grade_or_result"> · {{ row.grade_or_result }}</template>
@@ -41,6 +44,11 @@
 			<div class="grid gap-3 sm:grid-cols-2">
 				<input v-model="form.qualification" required placeholder="Qualification" class="rounded-md border border-gray-200 px-3 py-2 text-sm" />
 				<input v-model="form.institution_name" required placeholder="Institution Name" class="rounded-md border border-gray-200 px-3 py-2 text-sm" />
+				<select v-model="form.qualification_level" required class="rounded-md border border-gray-200 px-3 py-2 text-sm">
+					<option value="" disabled>Qualification level</option>
+					<option v-for="l in LEVELS" :key="l" :value="l">{{ l }}</option>
+				</select>
+				<input v-model="form.major" required placeholder="Major / Field of study (e.g. Agriculture)" class="rounded-md border border-gray-200 px-3 py-2 text-sm" />
 			</div>
 			<div class="grid gap-3 sm:grid-cols-4">
 				<div>
@@ -82,6 +90,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref } from "vue";
 import call from "../../lib/call";
 import EmptyState from "./EmptyState.vue";
@@ -95,8 +104,9 @@ defineProps({
 });
 const emit = defineEmits(["changed"]);
 
-const FIELDS = ["qualification", "institution_name", "start_date", "completion_date", "grade_or_result", "score_percent"];
-const EMPTY_FORM = () => ({ qualification: "", institution_name: "", start_date: "", completion_date: "", grade_or_result: "", score_percent: "" });
+const LEVELS = ["Certificate", "Diploma", "Bachelor's Degree", "Master's Degree", "Doctorate"];
+const FIELDS = ["qualification", "qualification_level", "major", "institution_name", "start_date", "completion_date", "grade_or_result", "score_percent"];
+const EMPTY_FORM = () => ({ qualification: "", qualification_level: "", major: "", institution_name: "", start_date: "", completion_date: "", grade_or_result: "", score_percent: "" });
 
 const showForm = ref(false);
 const editingRowName = ref(null);
@@ -147,6 +157,7 @@ async function save() {
 }
 
 async function remove(rowName) {
+	if (!(await confirmAction({ title: "Delete this record?", message: "", confirmText: "Delete", tone: "danger" }))) return;
 	deleteError.value = "";
 	try {
 		const res = await call("gdl.api.applicant.delete_education", { row_name: rowName });

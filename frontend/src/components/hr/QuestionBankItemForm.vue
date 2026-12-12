@@ -61,6 +61,8 @@
 			</select>
 		</div>
 
+		<QuestionImageField v-model:file="imageFile" v-model:remove-flag="imageRemoved" :url="props.existing?.image || ''" />
+
 		<p v-if="error" class="text-sm text-red-600">{{ error }}</p>
 
 		<div class="flex gap-2">
@@ -81,6 +83,8 @@
 <script setup>
 import { ref } from "vue";
 import call from "../../lib/call";
+import upload from "../../lib/upload";
+import QuestionImageField from "./QuestionImageField.vue";
 
 const props = defineProps({
 	existing: { type: Object, default: null },
@@ -120,6 +124,8 @@ function initialForm() {
 const form = ref(initialForm());
 const saving = ref(false);
 const error = ref("");
+const imageFile = ref(null);
+const imageRemoved = ref(false);
 
 async function save() {
 	saving.value = true;
@@ -131,6 +137,12 @@ async function save() {
 		const args = props.existing ? { name: props.existing.name, ...form.value } : { ...form.value };
 		const res = await call(method, args);
 		if (res.success) {
+			const docName = props.existing?.name || res.data?.name;
+			if (docName && imageFile.value) {
+				await upload("gdl.api.hr_question_bank.upload_question_image", imageFile.value, { doctype: "Question Bank Item", name: docName });
+			} else if (docName && imageRemoved.value) {
+				await call("gdl.api.hr_question_bank.remove_question_image", { doctype: "Question Bank Item", name: docName });
+			}
 			emit("saved");
 		} else {
 			error.value = res.message || "Could not save question.";

@@ -12,6 +12,7 @@ from frappe.utils.print_utils import get_print
 
 from gdl.api.hr import require_hr
 from gdl.api.response import success
+from gdl.utils.allowances import allowances_for
 from gdl.utils.audit import set_application_status
 from gdl.utils.exceptions import gdl_error, gdl_log_error
 from gdl.utils.notifications import notify_user, send_email_or_log
@@ -53,6 +54,14 @@ def _get_default_appointment_letter_template():
 	)
 	template.insert(ignore_permissions=True)
 	return template
+
+
+@frappe.whitelist()
+def get_allowances(designation):
+	"""Allowances that will apply to an offer for `designation` - shown on
+	the offer form so HR sees what the letter will list before sending."""
+	require_hr()
+	return success(data=allowances_for(designation))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -100,6 +109,9 @@ def create_offer(
 			"gdl_salary": salary,
 		}
 	)
+	# Snapshot this position's allowance rates onto the offer.
+	for row in allowances_for(designation):
+		offer.append("custom_allowances", {k: row.get(k) for k in ("allowance_type", "percentage", "amount")})
 	offer.flags.ignore_permissions = True
 	offer.insert()
 	offer.submit()

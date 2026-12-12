@@ -22,7 +22,7 @@
 					class="rounded-md border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-ink hover:bg-gray-100"
 					@click="bulkUpdate(s)"
 				>
-					{{ s }}
+					{{ displayStatus(s) }}
 				</button>
 			</div>
 
@@ -79,9 +79,11 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
 import EmptyState from "../applicant/EmptyState.vue";
+import { displayStatus } from "../../utils/statusLabels.js";
 import StatusPill from "../applicant/StatusPill.vue";
 import UsersIcon from "../icons/UsersIcon.vue";
 
@@ -115,6 +117,7 @@ onMounted(async () => {
 });
 
 async function bulkUpdate(status) {
+	if (!(await confirmAction({ title: "Update selected candidates?", message: "The status of every selected candidate will change.", confirmText: "Update", tone: "default" }))) return;
 	actionMessage.value = "";
 	actionError.value = "";
 	try {
@@ -127,6 +130,7 @@ async function bulkUpdate(status) {
 }
 
 async function promote(jobApplication) {
+	if (!(await confirmAction({ title: "Promote to Selected?", message: "", confirmText: "Promote", tone: "default" }))) return;
 	actionMessage.value = "";
 	actionError.value = "";
 	try {

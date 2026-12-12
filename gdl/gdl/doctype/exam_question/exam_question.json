@@ -11,6 +11,7 @@
   "sequence",
   "question_type",
   "question_text",
+  "image",
   "option_a",
   "option_b",
   "option_c",
@@ -48,6 +49,11 @@
    "in_list_view": 1,
    "label": "Question",
    "reqd": 1
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Question Image"
   },
   {
    "depends_on": "eval:doc.question_type == \"Multiple Choice\"",

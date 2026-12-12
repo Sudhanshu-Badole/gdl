@@ -11,7 +11,9 @@
   "offer_response_window_days",
   "auto_issue_appointment_letter",
   "exam_section",
-  "max_exam_violations_before_autosubmit"
+  "max_exam_violations_before_autosubmit",
+  "offer_allowances_section",
+  "default_allowances"
  ],
  "fields": [
   {
@@ -58,6 +60,18 @@
    "fieldname": "max_exam_violations_before_autosubmit",
    "fieldtype": "Int",
    "label": "Max Violations Before Auto-Submit"
+  },
+  {
+   "fieldname": "offer_allowances_section",
+   "fieldtype": "Section Break",
+   "label": "Job Offer Allowances"
+  },
+  {
+   "fieldname": "default_allowances",
+   "fieldtype": "Table",
+   "label": "Default Allowances",
+   "options": "Allowance Rate",
+   "description": "Used on offers for any designation that has no allowances of its own (set per designation under Designation > Offer Allowances)."
   }
  ],
  "grid_page_length": 50,

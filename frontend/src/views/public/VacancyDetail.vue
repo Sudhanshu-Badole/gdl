@@ -118,6 +118,12 @@ const eligibilityTags = computed(() => {
 				: "Required",
 		});
 	}
+	for (const q of opening.value.custom_required_qualifications || []) {
+		tags.push({
+			title: "Qualification",
+			description: `${q.qualification_level} or higher${q.accepted_majors ? ` in ${q.accepted_majors}` : ""}`,
+		});
+	}
 	if (opening.value.gdl_experienced_vacancy) {
 		tags.push({
 			title: "Experienced vacancy",

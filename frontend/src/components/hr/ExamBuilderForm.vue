@@ -5,8 +5,14 @@
 			<input v-model="form.title" type="text" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
 		</div>
 		<div>
-			<label class="mb-1 block text-sm font-medium text-ink">Instructions</label>
-			<textarea v-model="form.instructions" rows="3" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"></textarea>
+			<label class="mb-1 block text-sm font-medium text-ink">Test instructions</label>
+			<textarea v-model="form.instructions" rows="4" placeholder="Rules, materials allowed, how the test works..." class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"></textarea>
+			<p class="mt-1 text-xs text-body">Applicants see these on their application and before they begin the test.</p>
+		</div>
+		<div>
+			<label class="mb-1 block text-sm font-medium text-ink">Venue (for onsite tests)</label>
+			<textarea v-model="form.venue" rows="2" placeholder="e.g. GDL Head Office, Conference Room 2, Thimphu" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"></textarea>
+			<p class="mt-1 text-xs text-body">Shown to applicants with the test schedule. Leave blank for an online-only test.</p>
 		</div>
 		<div class="grid gap-4 sm:grid-cols-3">
 			<div>
@@ -14,11 +20,11 @@
 				<input v-model.number="form.duration_minutes" type="number" min="1" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
 			</div>
 			<div>
-				<label class="mb-1 block text-sm font-medium text-ink">Opens on</label>
+				<label class="mb-1 block text-sm font-medium text-ink">Test opening (date &amp; time)</label>
 				<input v-model="form.opens_on" type="datetime-local" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
 			</div>
 			<div>
-				<label class="mb-1 block text-sm font-medium text-ink">Closes on</label>
+				<label class="mb-1 block text-sm font-medium text-ink">Test closing (date &amp; time)</label>
 				<input v-model="form.closes_on" type="datetime-local" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
 			</div>
 		</div>
@@ -37,6 +43,14 @@
 		>
 			{{ existing ? "Save test details" : "Create test" }}
 		</button>
+		<button
+			v-if="showCancel"
+			type="button"
+			class="ml-2 rounded-md border border-gray-200 px-4 py-2 text-sm font-medium text-ink hover:bg-gray-50"
+			@click="$emit('cancel')"
+		>
+			Cancel
+		</button>
 	</form>
 </template>
 
@@ -47,8 +61,9 @@ import call from "../../lib/call";
 const props = defineProps({
 	jobOpening: { type: String, default: "" },
 	existing: { type: Object, default: null },
+	showCancel: { type: Boolean, default: false },
 });
-const emit = defineEmits(["saved"]);
+const emit = defineEmits(["saved", "cancel"]);
 
 function toLocalInput(value) {
 	if (!value) return "";
@@ -65,13 +80,14 @@ function initialForm() {
 		return {
 			title: props.existing.title,
 			instructions: props.existing.instructions || "",
+			venue: props.existing.venue || "",
 			duration_minutes: props.existing.duration_minutes,
 			opens_on: toLocalInput(props.existing.opens_on),
 			closes_on: toLocalInput(props.existing.closes_on),
 			pass_marks: props.existing.pass_marks,
 		};
 	}
-	return { title: "", instructions: "", duration_minutes: 60, opens_on: "", closes_on: "", pass_marks: 0 };
+	return { title: "", instructions: "", venue: "", duration_minutes: 60, opens_on: "", closes_on: "", pass_marks: 0 };
 }
 
 const form = ref(initialForm());

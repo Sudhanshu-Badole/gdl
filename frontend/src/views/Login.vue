@@ -17,16 +17,25 @@
 			</div>
 			<div>
 				<label for="password" class="mb-1 block text-sm font-medium text-ink">Password</label>
-				<input
-					id="password"
-					v-model="password"
-					type="password"
-					required
-					class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-				/>
+				<PasswordInput id="password" v-model="password" />
+			</div>
+
+			<div class="text-right">
+				<router-link to="/e-recruitment/forgot-password" class="text-sm font-semibold text-brand-700 hover:text-brand-800">
+					Forgot password?
+				</router-link>
 			</div>
 
 			<p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+			<p v-if="needsVerification" class="text-sm text-body">
+				Haven't verified your email yet?
+				<router-link
+					:to="{ path: '/e-recruitment/verify-email', query: { email } }"
+					class="font-semibold text-brand-700 hover:text-brand-800"
+				>
+					Enter your verification code
+				</router-link>
+			</p>
 
 			<button
 				type="submit"
@@ -49,6 +58,7 @@
 <script setup>
 import { inject, ref } from "vue";
 import { useRoute } from "vue-router";
+import PasswordInput from "../components/shared/PasswordInput.vue";
 
 const auth = inject("$auth");
 const route = useRoute();
@@ -57,10 +67,12 @@ const email = ref("");
 const password = ref("");
 const submitting = ref(false);
 const error = ref("");
+const needsVerification = ref(false);
 
 async function submit() {
 	submitting.value = true;
 	error.value = "";
+	needsVerification.value = false;
 	try {
 		const res = await auth.login(email.value, password.value);
 		if (res) {
@@ -74,6 +86,7 @@ async function submit() {
 		}
 	} catch (e) {
 		error.value = e.messages?.[0] || e.message || "Invalid email or password.";
+		needsVerification.value = /disabled|verif/i.test(error.value);
 	} finally {
 		submitting.value = false;
 	}

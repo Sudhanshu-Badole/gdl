@@ -80,7 +80,7 @@
 				<div class="mb-4 flex flex-wrap items-center gap-2">
 					<select v-model="pickedPanelMember" class="rounded-md border border-gray-200 px-3 py-2 text-sm">
 						<option value="">Select a panel member...</option>
-						<option v-for="u in availablePanelMembers" :key="u.name" :value="u.name">{{ u.full_name }}</option>
+						<option v-for="u in availablePanelMembers" :key="u.name" :value="u.name">{{ u.full_name }}<template v-if="u.department"> - {{ u.department }}</template></option>
 					</select>
 					<button
 						type="button"
@@ -149,6 +149,8 @@
 				<p v-if="publishError" class="mt-2 text-sm text-red-600">{{ publishError }}</p>
 			</div>
 
+			<InterviewScoreGrid v-if="interview.status === 'Published'" :interview="interview.name" :refresh-key="gridKey" />
+
 			<div class="rounded-xl border border-gray-200 p-6">
 				<h2 class="mb-4 font-semibold text-ink">Sessions</h2>
 				<EmptyState v-if="!sessions.length" :icon="UsersIcon" title="No sessions yet" subtitle="Invited candidates will appear here." />
@@ -181,7 +183,14 @@
 											@change="setSessionSchedule(s.name, $event.target.value)"
 										/>
 									</td>
-									<td class="px-4 py-3 text-body">{{ s.attendance_response || "Pending" }}</td>
+									<td class="px-4 py-3 text-body">
+										<template v-if="s.attendance_response === 'Confirmed'">{{ s.attendance_mode === "Remote" ? "Remote" : "Onsite" }}</template>
+										<template v-else-if="s.attendance_response === 'Declined'">
+											<span class="text-red-600">Can't attend</span>
+											<span v-if="s.attendance_remarks" class="block max-w-[16rem] whitespace-pre-wrap text-xs text-body">{{ s.attendance_remarks }}</span>
+										</template>
+										<template v-else>Pending</template>
+									</td>
 									<td class="px-4 py-3 text-body">
 										<div v-if="interview.score_entry_mode === 'Compiled Scores' && s.status === 'Invited'" class="flex items-center gap-2">
 											<input
@@ -333,9 +342,11 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, computed, onMounted } from "vue";
 import call from "../../lib/call";
 import EmptyState from "../applicant/EmptyState.vue";
+import InterviewScoreGrid from "./InterviewScoreGrid.vue";
 import StatusPill from "../applicant/StatusPill.vue";
 import UsersIcon from "../icons/UsersIcon.vue";
 import InterviewBuilderForm from "./InterviewBuilderForm.vue";
@@ -394,6 +405,7 @@ const canPublish = computed(() => {
 	return criteria.value.length > 0 && interview.value?.panel_members?.length > 0;
 });
 
+const gridKey = ref(0);
 const columnCount = computed(() => (interview.value?.score_entry_mode === "Compiled Scores" ? 6 : 7));
 
 function panelMemberLabel(user) {
@@ -430,6 +442,7 @@ async function loadQueue() {
 		const scores = {};
 		for (const s of sessions.value) scores[s.name] = s.total_score ?? 0;
 		compiledScores.value = scores;
+		gridKey.value++;
 	} catch (err) {
 		loadError.value = err.messages?.[0] || "Could not load interview sessions.";
 	}
@@ -460,6 +473,7 @@ async function loadStandardCriteria() {
 }
 
 async function removeCriterion(name) {
+	if (!(await confirmAction({ title: "Delete this criterion?", message: "", confirmText: "Delete", tone: "danger" }))) return;
 	criterionError.value = "";
 	try {
 		await call("gdl.api.hr_interview.delete_criterion", { name });
@@ -481,6 +495,7 @@ async function assignPanelMember() {
 }
 
 async function removePanelMember(user) {
+	if (!(await confirmAction({ title: "Remove panel member?", message: "", confirmText: "Remove", tone: "danger" }))) return;
 	panelError.value = "";
 	try {
 		await call("gdl.api.hr_interview.remove_panel_member", { interview: interview.value.name, user });
@@ -491,6 +506,7 @@ async function removePanelMember(user) {
 }
 
 async function publish() {
+	if (!(await confirmAction({ title: "Publish interview?", message: "Applicants and panel members will be notified.", confirmText: "Publish", tone: "default" }))) return;
 	publishing.value = true;
 	publishError.value = "";
 	publishMessage.value = "";
@@ -510,6 +526,7 @@ async function publish() {
 }
 
 async function complete(session) {
+	if (!(await confirmAction({ title: "Mark interview completed?", message: "", confirmText: "Mark completed", tone: "default" }))) return;
 	actionError.value = "";
 	try {
 		await call("gdl.api.hr_interview.complete_session", { session });
@@ -520,6 +537,7 @@ async function complete(session) {
 }
 
 async function markNotAttended(session) {
+	if (!(await confirmAction({ title: "Mark as not attended?", message: "", confirmText: "Mark not attended", tone: "danger" }))) return;
 	actionError.value = "";
 	try {
 		await call("gdl.api.hr_interview.mark_not_attended", { session });

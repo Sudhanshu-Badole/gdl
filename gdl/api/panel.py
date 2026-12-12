@@ -104,7 +104,7 @@ def get_interview_candidates(interview):
 	sessions = frappe.get_all(
 		"Interview Session",
 		filters={"interview": interview},
-		fields=["name", "job_applicant", "status", "scheduled_on", "attendance_response"],
+		fields=["name", "job_applicant", "status", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
 		order_by="creation asc",
 	)
 	applicants = {}
@@ -134,6 +134,8 @@ def get_interview_candidates(interview):
 			"submitted": s.name in submitted,
 			"scheduled_on": s.scheduled_on or interview_doc.scheduled_on,
 			"attendance_response": s.attendance_response,
+			"attendance_mode": s.attendance_mode,
+			"attendance_remarks": s.attendance_remarks,
 		}
 		for s in sessions
 	]
@@ -179,6 +181,35 @@ def confirm_no_conflict(session, has_conflict=False):
 		return success(message="Conflict recorded. HR has been notified to reassign this candidate.")
 
 	return success(message="Thank you - you can now view this candidate.")
+
+
+def _other_panel_scores(session, criterion_names):
+	"""Other panel members' *submitted* scorecards for this session. Only ever
+	returned to a member who has submitted their own, so seeing colleagues'
+	scores can't influence what they score (client feedback Nov 2026, #8)."""
+	feedbacks = frappe.get_all(
+		"Interview Panel Feedback",
+		filters={"interview_session": session, "is_submitted": 1, "panel_member": ["!=", frappe.session.user]},
+		fields=["name", "panel_member", "total_score", "overall_comments"],
+		order_by="submitted_on asc",
+	)
+	out = []
+	for f in feedbacks:
+		scores = frappe.get_all(
+			"Interview Feedback Criterion Score",
+			filters={"parent": f.name, "criterion": ["in", criterion_names or [""]]},
+			fields=["criterion", "score_given", "comments"],
+		)
+		out.append(
+			{
+				"panel_member": f.panel_member,
+				"full_name": frappe.db.get_value("User", f.panel_member, "full_name") or f.panel_member,
+				"total_score": f.total_score,
+				"overall_comments": f.overall_comments,
+				"scores": scores,
+			}
+		)
+	return out
 
 
 @frappe.whitelist()
@@ -245,6 +276,7 @@ def get_scorecard(session):
 			"venue_or_link": interview_doc.venue_or_link,
 			"location_map_link": interview_doc.gdl_location_map_link,
 			"panel_can_view_exam_result": bool(interview_doc.panel_can_view_exam_result),
+			"panel_scores": _other_panel_scores(session, [c.name for c in criteria]) if is_submitted else None,
 		}
 	)
 
@@ -405,3 +437,92 @@ def get_past_sessions():
 		)
 	rows.sort(key=lambda r: r["submitted_on"] or "", reverse=True)
 	return success(data=rows)
+
+
+@frappe.whitelist()
+def get_scoring_grid(interview):
+	"""Single table for a panel member: every candidate x every criterion,
+	their own scores editable inline (Panel Self Entry, no conflict, not yet
+	submitted) and - once they've submitted a candidate - the other panel
+	members' scores for that same candidate."""
+	require_panel()
+	user = frappe.session.user
+	if not _is_assigned(interview, user):
+		gdl_error("You are not assigned to this interview.")
+
+	interview_doc = frappe.get_doc("Interview Schedule", interview)
+	criteria = frappe.get_all(
+		"Interview Criterion",
+		filters={"interview": interview},
+		fields=["name", "sequence", "criterion_label", "description", "max_score"],
+		order_by="sequence asc, creation asc",
+	)
+	sessions = frappe.get_all(
+		"Interview Session",
+		filters={"interview": interview},
+		fields=["name", "job_applicant", "status", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
+		order_by="creation asc",
+	)
+	names = [s.name for s in sessions]
+	applicants = {
+		a.name: a.applicant_name
+		for a in frappe.get_all(
+			"Job Applicant", filters={"name": ["in", [s.job_applicant for s in sessions] or [""]]}, fields=["name", "applicant_name"]
+		)
+	}
+	own = {
+		f.interview_session: f
+		for f in frappe.get_all(
+			"Interview Panel Feedback",
+			filters={"interview_session": ["in", names or [""]], "panel_member": user},
+			fields=["name", "interview_session", "is_submitted", "total_score", "conflict_of_interest_confirmed", "has_conflict_of_interest"],
+		)
+	}
+	own_scores = {}
+	for r in frappe.get_all(
+		"Interview Feedback Criterion Score",
+		filters={"parent": ["in", [f.name for f in own.values()] or [""]]},
+		fields=["parent", "criterion", "score_given"],
+	):
+		own_scores.setdefault(r.parent, {})[r.criterion] = r.score_given
+
+	editable_mode = interview_doc.score_entry_mode == "Panel Self Entry"
+	rows = []
+	for s in sessions:
+		f = own.get(s.name)
+		conflict = None
+		if f and f.conflict_of_interest_confirmed:
+			conflict = bool(f.has_conflict_of_interest)
+		submitted = bool(f and f.is_submitted)
+		rows.append(
+			{
+				"session": s.name,
+				"applicant_name": applicants.get(s.job_applicant),
+				"status": s.status,
+				"scheduled_on": s.scheduled_on or interview_doc.scheduled_on,
+				"attendance_response": s.attendance_response,
+				"attendance_mode": s.attendance_mode,
+				"attendance_remarks": s.attendance_remarks,
+				"conflict": conflict,
+				"submitted": submitted,
+				"locked": s.status != "Invited" or submitted,
+				"editable": editable_mode and conflict is False and s.status == "Invited" and not submitted,
+				"scores": own_scores.get(f.name, {}) if f else {},
+				"total_score": f.total_score if f else None,
+				"others": _other_panel_scores(s.name, [c.name for c in criteria]) if submitted else None,
+			}
+		)
+	return success(
+		data={
+			"interview": {
+				"name": interview_doc.name,
+				"title": interview_doc.title,
+				"job_title": frappe.db.get_value("Job Opening", interview_doc.job_opening, "job_title"),
+				"scheduled_on": interview_doc.scheduled_on,
+				"venue_or_link": interview_doc.venue_or_link,
+				"score_entry_mode": interview_doc.score_entry_mode,
+			},
+			"criteria": criteria,
+			"rows": rows,
+		}
+	)

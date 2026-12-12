@@ -178,6 +178,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
 import { displayStatus } from "../../utils/statusLabels.js";
@@ -266,6 +267,7 @@ async function shortlistApplication(application) {
 }
 
 async function closeApplications() {
+	if (!(await confirmAction({ title: "Close applications?", message: "Applicants will no longer be able to apply to this vacancy.", confirmText: "Close applications", tone: "danger" }))) return;
 	actionError.value = "";
 	try {
 		await call("gdl.api.hr.close_vacancy_applications", { name: props.name });

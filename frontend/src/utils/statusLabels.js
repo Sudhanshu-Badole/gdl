@@ -7,5 +7,5 @@
 // about on-screen wording).
 export function displayStatus(status) {
 	if (!status) return status;
-	return status.replace(/\bExam\b/g, "Test");
+	return status.replace(/\bExam\b/g, "Test").replace(/\bReserve( Candidate)?\b/g, "Standby");
 }

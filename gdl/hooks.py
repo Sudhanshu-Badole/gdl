@@ -93,12 +93,14 @@ fixtures = [
 	# + ".json") and the second silently overwrites the first's output.
 	{
 		"dt": "Custom Field",
-		"filters": [["dt", "in", ["Job Applicant", "Job Opening", "Job Offer", "Appointment Letter", "User"]]],
+		"filters": [["dt", "in", ["Job Applicant", "Job Opening", "Job Offer", "Appointment Letter", "User", "Designation"]]],
 	},
 	# Job Opening customizations made via Customize Form: the VAC-.YYYY.-.####
 	# naming series (property=autoname), plus label relabels (Department ->
 	# Office, posted_on -> Open Date - client feedback, Phase 1).
 	{"dt": "Property Setter", "filters": [["doc_type", "in", ["Job Opening", "Job Offer"]]]},
+	# Offer letter template (client feedback Nov 2026: allowance wording + signatory)
+	{"dt": "Print Format", "filters": [["name", "=", "Job Offer Letter"]]},
 	# Standard HRMS master data that isn't guaranteed to exist on every site
 	# (see gdl/setup_master_data.py - this bit a real user when it was missing)
 	{"dt": "Job Applicant Source"},
@@ -161,6 +163,8 @@ website_route_rules = [
 	# Applicant sign-in page (Vue). Frappe's stock /login is intentionally NOT
 	# shadowed any more - it's the default login for everyone else.
 	{"from_route": "/e-recruitment/login", "to_route": "frontend"},
+	{"from_route": "/e-recruitment/verify-email", "to_route": "frontend"},
+	{"from_route": "/e-recruitment/forgot-password", "to_route": "frontend"},
 	{"from_route": "/frontend/<path:app_path>", "to_route": "frontend"},
 ]
 

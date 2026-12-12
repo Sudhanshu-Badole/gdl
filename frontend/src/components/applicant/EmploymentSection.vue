@@ -83,6 +83,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref } from "vue";
 import call from "../../lib/call";
 import EmptyState from "./EmptyState.vue";
@@ -157,6 +158,7 @@ async function save() {
 }
 
 async function remove(rowName) {
+	if (!(await confirmAction({ title: "Delete this record?", message: "", confirmText: "Delete", tone: "danger" }))) return;
 	deleteError.value = "";
 	try {
 		const res = await call("gdl.api.applicant.delete_employment", { row_name: rowName });

@@ -16,8 +16,9 @@ from gdl.api.hr import require_hr
 from gdl.api.hr_exam import add_question
 from gdl.api.response import success
 from gdl.utils.exceptions import gdl_error
+from gdl.utils.uploads import _validate_upload as validate_upload, save_upload
 
-BANK_FIELDS = ("question_type", "question_text", "category", "tags", "option_a", "option_b", "option_c", "option_d", "correct_option", "marks")
+BANK_FIELDS = ("question_type", "question_text", "image", "category", "tags", "option_a", "option_b", "option_c", "option_d", "correct_option", "marks")
 
 
 @frappe.whitelist()
@@ -96,6 +97,131 @@ def delete_bank_question(name):
 	return success(message="Question removed from bank.")
 
 
+IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp"]
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_question_image(doctype, name):
+	"""Attach an image to a Question Bank Item or a Draft test's Exam
+	Question (multipart: `file`). Public file - applicants must be able to
+	load it while sitting the test."""
+	require_hr()
+	if doctype not in ("Question Bank Item", "Exam Question"):
+		gdl_error("Images can only be attached to questions.")
+	doc = frappe.get_doc(doctype, name)
+	if doctype == "Exam Question" and frappe.db.get_value("Exam", doc.exam, "status") != "Draft":
+		gdl_error("Questions can only be edited while the test is a Draft.")
+	url = save_upload(doc, "image", IMAGE_EXTENSIONS, max_size_mb=2, is_private=0)
+	return success(data={"file_url": url}, message="Image uploaded.")
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_question_image(doctype, name):
+	require_hr()
+	if doctype not in ("Question Bank Item", "Exam Question"):
+		gdl_error("Images can only be attached to questions.")
+	doc = frappe.get_doc(doctype, name)
+	doc.image = None
+	doc.save()
+	return success(message="Image removed.")
+
+
+QUESTION_TYPE_ALIASES = {
+	"mcq": "Multiple Choice",
+	"multiple choice": "Multiple Choice",
+	"t/f": "True or False",
+	"tf": "True or False",
+	"true or false": "True or False",
+	"true/false": "True or False",
+	"saq": "Short Answer",
+	"short answer": "Short Answer",
+}
+UPLOAD_COLUMNS = ["question_type", "question_text", "marks", "category", "tags", "option_a", "option_b", "option_c", "option_d", "correct_option"]
+
+
+def _rows_from_table(table):
+	"""table: list of lists, first row = headers. Header names are matched
+	loosely (case/space/underscore-insensitive); unknown columns are ignored."""
+	if not table:
+		return []
+	headers = [str(h or "").strip().lower().replace(" ", "_") for h in table[0]]
+	rows = []
+	for line in table[1:]:
+		if not any(str(c or "").strip() for c in line):
+			continue
+		row = {}
+		for header, cell in zip(headers, line):
+			if header in UPLOAD_COLUMNS:
+				row[header] = str(cell).strip() if cell is not None else ""
+		rows.append(row)
+	return rows
+
+
+def _table_from_csv(content):
+	import csv
+	import io
+
+	return list(csv.reader(io.StringIO(content.decode("utf-8-sig"))))
+
+
+def _table_from_xlsx(content):
+	import io
+
+	import openpyxl
+
+	workbook = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+	sheet = workbook.active
+	return [list(r) for r in sheet.iter_rows(values_only=True)]
+
+
+def _table_from_docx(content):
+	"""First table in a Word document. A .docx is a zip; the table is plain
+	XML, so no extra dependency is needed."""
+	import io
+	import xml.etree.ElementTree as ET
+	import zipfile
+
+	ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+	with zipfile.ZipFile(io.BytesIO(content)) as z:
+		root = ET.fromstring(z.read("word/document.xml"))
+	table = root.find(".//w:tbl", ns)
+	if table is None:
+		gdl_error("No table found in the document. Put the questions in a table with a header row.")
+	out = []
+	for tr in table.findall("w:tr", ns):
+		cells = []
+		for tc in tr.findall("w:tc", ns):
+			paras = ["".join(t.text or "" for t in p.iter(f"{{{ns['w']}}}t")) for p in tc.findall("w:p", ns)]
+			cells.append("\n".join(p for p in paras if p).strip())
+		out.append(cells)
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_upload_bank_file():
+	"""Upload questions from a Word table, an Excel sheet, or a CSV (multipart:
+	`file`). Columns: question_type (MCQ / T/F / SAQ or full names),
+	question_text, marks, category, tags, option_a-d, correct_option."""
+	require_hr()
+	filename, content = validate_upload(["docx", "xlsx", "csv"], 5)
+	ext = filename.rsplit(".", 1)[-1].lower()
+	try:
+		table = {"docx": _table_from_docx, "xlsx": _table_from_xlsx, "csv": _table_from_csv}[ext](content)
+	except frappe.ValidationError:
+		raise
+	except Exception:
+		gdl_error("Couldn't read that file. Check it follows the template.")
+	rows = _rows_from_table(table)
+	for row in rows:
+		qt = (row.get("question_type") or "").strip()
+		row["question_type"] = QUESTION_TYPE_ALIASES.get(qt.lower(), qt)
+		if row.get("correct_option"):
+			row["correct_option"] = row["correct_option"].strip().upper()[:1]
+			if row["question_type"] == "True or False" and row["correct_option"] in ("T", "F"):
+				row["correct_option"] = "A" if row["correct_option"] == "T" else "B"
+	return bulk_upload_bank_questions(rows)
+
+
 @frappe.whitelist(methods=["POST"])
 def bulk_upload_bank_questions(rows):
 	"""rows: a list of dicts, each shaped like create_bank_question's params.
@@ -110,8 +236,15 @@ def bulk_upload_bank_questions(rows):
 
 	results = []
 	added = 0
+	valid_categories = frappe.get_all("Vacancy Category", pluck="name")
 	for i, row in enumerate(rows):
 		try:
+			category = (row.get("category") or "").strip()
+			if category and category not in valid_categories:
+				raise ValueError(
+					f"Unknown category '{category}'. Use one of: {', '.join(valid_categories) or '(none defined)'} - or leave it blank."
+				)
+			row["category"] = category or None
 			question_type = row.get("question_type")
 			question_text = row.get("question_text")
 			marks = row.get("marks")
@@ -167,6 +300,7 @@ def assign_manual(exam, bank_question_names):
 			option_c=item.option_c,
 			option_d=item.option_d,
 			correct_option=item.correct_option,
+			image=item.image,
 		)
 		added += 1
 

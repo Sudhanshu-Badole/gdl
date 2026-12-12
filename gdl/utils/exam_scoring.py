@@ -32,6 +32,61 @@ def finalize_attempt_grading(attempt):
 		set_application_status(attempt.job_application, "Exam Completed")
 
 
+def submit_attempt(attempt):
+	"""Close out an In Progress attempt: score every auto-gradable answer,
+	add rows for unanswered questions, mark Submitted, and finalize grading.
+	Shared by the applicant's own submit (gdl.api.applicant.submit_exam_attempt)
+	and HR closing a single candidate's attempt (gdl.api.hr_exam.close_attempt)."""
+	name = attempt.name
+	questions = frappe.get_all(
+		"Exam Question", filters={"exam": attempt.exam}, fields=["name", "question_type", "correct_option", "marks"]
+	)
+	question_by_name = {q.name: q for q in questions}
+
+	existing_rows = frappe.get_all(
+		"Exam Attempt Answer", filters={"parent": name}, fields=["name", "question", "selected_option"]
+	)
+	answered_questions = {row.question for row in existing_rows}
+
+	for row in existing_rows:
+		question = question_by_name.get(row.question)
+		if not question or question.question_type == "Short Answer":
+			continue
+		is_correct = row.selected_option == question.correct_option
+		frappe.db.set_value(
+			"Exam Attempt Answer",
+			row.name,
+			{
+				"is_correct": 1 if is_correct else 0,
+				"score_given": question.marks if is_correct else 0,
+				"is_graded": 1,
+			},
+		)
+
+	# A question left blank still needs a row - Short Answer so grading sees
+	# it as pending, Multiple Choice/True-or-False so it's scored 0.
+	for question in questions:
+		if question.name in answered_questions:
+			continue
+		row = {
+			"doctype": "Exam Attempt Answer",
+			"parent": name,
+			"parenttype": "Exam Attempt",
+			"parentfield": "answers",
+			"question": question.name,
+		}
+		if question.question_type == "Short Answer":
+			row["short_answer_text"] = ""
+		else:
+			row.update({"is_correct": 0, "score_given": 0, "is_graded": 1})
+		frappe.get_doc(row).insert(ignore_permissions=True)
+
+	attempt.db_set("status", "Submitted")
+	attempt.db_set("submitted_on", frappe.utils.now_datetime())
+	attempt.reload()
+	finalize_attempt_grading(attempt)
+
+
 def get_exam_result_summary(job_application):
 	"""Read-only exam breakdown for a Job Application's most recent Exam
 	Attempt (title/status/score/pass-fail/per-question breakdown), or None

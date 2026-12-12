@@ -14,6 +14,8 @@
   "status",
   "scheduled_on",
   "attendance_response",
+  "attendance_mode",
+  "attendance_remarks",
   "attendance_responded_on",
   "total_score"
  ],
@@ -64,6 +66,18 @@
    "fieldtype": "Select",
    "label": "Attendance Response",
    "options": "Pending\nConfirmed\nDeclined"
+  },
+  {
+   "fieldname": "attendance_mode",
+   "fieldtype": "Select",
+   "label": "Attendance Mode",
+   "options": "\nRemote\nOnsite"
+  },
+  {
+   "fieldname": "attendance_remarks",
+   "fieldtype": "Small Text",
+   "label": "Attendance Remarks",
+   "description": "Reason / alternative availability when the applicant can't attend."
   },
   {
    "fieldname": "attendance_responded_on",

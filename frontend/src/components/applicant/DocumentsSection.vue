@@ -72,6 +72,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref } from "vue";
 import call from "../../lib/call";
 import upload from "../../lib/upload";
@@ -146,6 +147,7 @@ function otherStatusClass(status) {
 }
 
 async function removeOther(rowName) {
+	if (!(await confirmAction({ title: "Delete this document?", message: "", confirmText: "Delete", tone: "danger" }))) return;
 	otherError.value = "";
 	try {
 		const res = await call("gdl.api.applicant.delete_other_document", { row_name: rowName });

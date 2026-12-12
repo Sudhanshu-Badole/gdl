@@ -8,6 +8,7 @@
  "field_order": [
   "question_type",
   "question_text",
+  "image",
   "category",
   "tags",
   "option_a",
@@ -33,6 +34,11 @@
    "in_list_view": 1,
    "label": "Question",
    "reqd": 1
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Question Image"
   },
   {
    "fieldname": "category",

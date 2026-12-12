@@ -5,6 +5,7 @@
 // Original author: Gavin D'souza <gavin@frappe.io>
 
 import router from '@/router';
+import { notify } from './feedback';
 
 export default async function call(method, args) {
 	if (!args) {
@@ -32,6 +33,12 @@ export default async function call(method, args) {
 	if (res.ok) {
 		updateState(this, null, null);
 		const data = await res.json();
+		// One consistent success toast for every save/submit-style endpoint
+		// (gdl.api.* returns {success, message}); reads carry no message.
+		const msg = data?.message;
+		if (msg && typeof msg === 'object' && msg.success === true && typeof msg.message === 'string') {
+			notify(msg.message, 'success');
+		}
 		if (data.docs || method === 'login') {
 			return data;
 		}
@@ -74,6 +81,7 @@ export default async function call(method, args) {
 			e.messages = error._error_message ? [error._error_message] : ['Internal Server Error'];
 		}
 		updateState(this, null, e.messages.join('\n'));
+		if (res.status >= 500) notify('Something went wrong on our side. Please try again.', 'error');
 
 		if (
 			[401, 403].includes(res.status) &&

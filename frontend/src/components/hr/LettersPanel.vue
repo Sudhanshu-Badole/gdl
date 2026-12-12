@@ -72,6 +72,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
 import EmptyState from "../applicant/EmptyState.vue";
@@ -105,6 +106,7 @@ function pdfUrl(doctype, name) {
 }
 
 async function respond(jobOffer, response) {
+	if (!(await confirmAction({ title: "Record offer response?", message: "This is recorded on behalf of the applicant.", confirmText: "Record", tone: "default" }))) return;
 	actionError.value = "";
 	try {
 		await call("gdl.api.hr_offer.record_offer_response", { job_offer: jobOffer, response });

@@ -106,6 +106,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
 import EmptyState from "../applicant/EmptyState.vue";
@@ -152,6 +153,7 @@ async function onScoreSaved(app, total) {
 }
 
 async function bulkUpdate(status) {
+	if (!(await confirmAction({ title: "Update selected applicants?", message: "The status of every selected applicant will change.", confirmText: "Update", tone: "default" }))) return;
 	actionMessage.value = "";
 	actionError.value = "";
 	try {
@@ -167,6 +169,7 @@ async function bulkUpdate(status) {
 }
 
 async function advance() {
+	if (!(await confirmAction({ title: "Advance shortlisted applicants?", message: "They will move to the next stage.", confirmText: "Advance", tone: "default" }))) return;
 	advancing.value = true;
 	actionMessage.value = "";
 	actionError.value = "";

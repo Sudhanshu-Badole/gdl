@@ -21,6 +21,7 @@
 		<div v-else-if="data.attempt.status === 'Invited'" class="rounded-xl border border-gray-200 p-6">
 			<h1 class="text-2xl font-bold text-ink">{{ data.exam.title }}</h1>
 			<p class="mt-1 text-sm text-body">{{ data.job_title }}</p>
+			<p v-if="data.exam.venue" class="mt-4 text-sm text-ink"><span class="font-medium">Venue:</span> {{ data.exam.venue }}</p>
 			<p v-if="data.exam.instructions" class="mt-4 whitespace-pre-wrap text-sm text-ink">{{ data.exam.instructions }}</p>
 			<dl class="mt-4 space-y-1 text-sm">
 				<div class="flex justify-between"><dt class="text-body">Duration</dt><dd class="text-ink">{{ data.exam.duration_minutes }} minutes</dd></div>
@@ -89,6 +90,7 @@
 			<div class="space-y-4">
 				<div v-for="(q, i) in data.questions" :key="q.name" class="rounded-xl border border-gray-200 p-5">
 					<p class="mb-3 text-sm font-medium text-ink">{{ i + 1 }}. {{ q.question_text }} <span class="text-xs text-body">({{ q.marks }} mark{{ q.marks === 1 ? "" : "s" }})</span></p>
+					<img v-if="q.image" :src="q.image" alt="Question image" class="mb-3 max-h-64 rounded-md border border-gray-200" />
 
 					<div v-if="q.question_type === 'Short Answer'">
 						<textarea
@@ -147,6 +149,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import call from "../../lib/call";
@@ -279,9 +282,9 @@ onBeforeUnmount(() => {
 	document.removeEventListener("fullscreenchange", handleFullscreenChange);
 	document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
-onBeforeRouteLeave(() => {
+onBeforeRouteLeave(async () => {
 	if (!isInProgress()) return true;
-	return window.confirm("Your test is still in progress. Are you sure you want to leave?");
+	return confirmAction({ title: "Leave the test?", message: "Your test is still in progress. Are you sure you want to leave?", confirmText: "Leave", cancelText: "Stay", tone: "danger" });
 });
 
 async function confirmStart() {

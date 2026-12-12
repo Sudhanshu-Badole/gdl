@@ -11,6 +11,7 @@
   "job_opening",
   "title",
   "instructions",
+  "venue",
   "duration_minutes",
   "opens_on",
   "closes_on",
@@ -39,6 +40,12 @@
    "fieldname": "instructions",
    "fieldtype": "Text",
    "label": "Instructions"
+  },
+  {
+   "fieldname": "venue",
+   "fieldtype": "Small Text",
+   "label": "Venue (onsite tests)",
+   "description": "Shown to applicants with the test schedule. Leave blank for an online-only test."
   },
   {
    "fieldname": "duration_minutes",

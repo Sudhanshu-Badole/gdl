@@ -8,6 +8,8 @@
  "engine": "InnoDB",
  "field_order": [
   "qualification",
+  "qualification_level",
+  "major",
   "institution_name",
   "start_date",
   "completion_date",
@@ -21,6 +23,18 @@
    "in_list_view": 1,
    "label": "Qualification",
    "reqd": 1
+  },
+  {
+   "fieldname": "qualification_level",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Qualification Level",
+   "options": "\nCertificate\nDiploma\nBachelor's Degree\nMaster's Degree\nDoctorate"
+  },
+  {
+   "fieldname": "major",
+   "fieldtype": "Data",
+   "label": "Major / Field of Study"
   },
   {
    "fieldname": "institution_name",

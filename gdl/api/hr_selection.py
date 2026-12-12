@@ -119,7 +119,7 @@ def promote_reserve(job_application):
 
 	application = frappe.get_doc("Job Application", job_application)
 	if application.status != "Reserve":
-		gdl_error("Only a Reserve candidate can be promoted.")
+		gdl_error("Only a Standby candidate can be promoted.")
 
 	set_application_status(application.name, "Selected")
 	return success(message="Candidate promoted to Selected.")

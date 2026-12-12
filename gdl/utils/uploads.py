@@ -22,6 +22,9 @@ MAGIC_BYTES = {
 	"jpeg": (b"\xff\xd8\xff",),
 	"png": (b"\x89PNG\r\n\x1a\n",),
 	"docx": (b"PK\x03\x04",),
+	"xlsx": (b"PK\x03\x04",),
+	"gif": (b"GIF87a", b"GIF89a"),
+	"webp": (b"RIFF",),
 }
 
 CHUNK_SIZE = 1024 * 1024

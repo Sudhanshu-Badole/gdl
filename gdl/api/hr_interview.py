@@ -66,6 +66,16 @@ def list_panel_members():
 	users = frappe.get_all(
 		"User", filters={"name": ["in", rows], "enabled": 1}, fields=["name", "full_name"], order_by="full_name asc"
 	)
+	# Any department can sit on any panel - department is only shown to help
+	# HR pick, never used to filter.
+	departments = {
+		e.user_id: e.department
+		for e in frappe.get_all(
+			"Employee", filters={"user_id": ["in", [u.name for u in users]]}, fields=["user_id", "department"]
+		)
+	}
+	for u in users:
+		u["department"] = departments.get(u.name)
 	return success(data=users)
 
 
@@ -402,7 +412,17 @@ def get_interview_queue(job_opening):
 	sessions = frappe.get_all(
 		"Interview Session",
 		filters={"interview": interview.name},
-		fields=["name", "job_application", "job_applicant", "status", "total_score", "scheduled_on", "attendance_response"],
+		fields=[
+			"name",
+			"job_application",
+			"job_applicant",
+			"status",
+			"total_score",
+			"scheduled_on",
+			"attendance_response",
+			"attendance_mode",
+			"attendance_remarks",
+		],
 		order_by="creation asc",
 	)
 	if not sessions:
@@ -419,7 +439,7 @@ def get_interview_queue(job_opening):
 	feedback_counts = {}
 	for row in frappe.get_all(
 		"Interview Panel Feedback",
-		filters={"interview_session": ["in", [s.name for s in sessions]]},
+		filters={"interview_session": ["in", [s.name for s in sessions]], "is_submitted": 1},
 		fields=["interview_session"],
 	):
 		feedback_counts[row.interview_session] = feedback_counts.get(row.interview_session, 0) + 1
@@ -439,6 +459,8 @@ def get_interview_queue(job_opening):
 				"panel_count": panel_count,
 				"scheduled_on": session.scheduled_on,
 				"attendance_response": session.attendance_response,
+				"attendance_mode": session.attendance_mode,
+				"attendance_remarks": session.attendance_remarks,
 			}
 		)
 
@@ -663,4 +685,74 @@ def get_unlock_log(session):
 			fields=["unlocked_by", "unlocked_on", "reason"],
 			order_by="unlocked_on desc",
 		)
+	)
+
+
+@frappe.whitelist()
+def get_scoring_grid(interview):
+	"""One review table for HR: every candidate x every criterion (average
+	across submitted panel scorecards), plus each panel member's total."""
+	require_hr()
+
+	interview_doc = frappe.get_doc("Interview Schedule", interview)
+	criteria = _criteria_for(interview)
+	sessions = frappe.get_all(
+		"Interview Session",
+		filters={"interview": interview},
+		fields=["name", "job_applicant", "status", "total_score", "attendance_response", "attendance_mode", "attendance_remarks"],
+		order_by="creation asc",
+	)
+	applicants = {
+		a.name: a.applicant_name
+		for a in frappe.get_all(
+			"Job Applicant", filters={"name": ["in", [s.job_applicant for s in sessions] or [""]]}, fields=["name", "applicant_name"]
+		)
+	}
+	feedback = frappe.get_all(
+		"Interview Panel Feedback",
+		filters={"interview_session": ["in", [s.name for s in sessions] or [""]], "is_submitted": 1},
+		fields=["name", "interview_session", "panel_member", "total_score"],
+	)
+	scores_by_feedback = {}
+	for row in frappe.get_all(
+		"Interview Feedback Criterion Score",
+		filters={"parent": ["in", [f.name for f in feedback] or [""]]},
+		fields=["parent", "criterion", "score_given"],
+	):
+		scores_by_feedback.setdefault(row.parent, {})[row.criterion] = row.score_given
+
+	panel = [m.user for m in interview_doc.panel_members]
+	names = {u.name: u.full_name for u in frappe.get_all("User", filters={"name": ["in", panel or [""]]}, fields=["name", "full_name"])}
+
+	rows = []
+	for s in sessions:
+		fbs = [f for f in feedback if f.interview_session == s.name]
+		per_member = {f.panel_member: f.total_score for f in fbs}
+		averages = {}
+		for c in criteria:
+			vals = [scores_by_feedback.get(f.name, {}).get(c.name) for f in fbs]
+			vals = [v for v in vals if v is not None]
+			averages[c.name] = round(sum(vals) / len(vals), 2) if vals else None
+		rows.append(
+			{
+				"session": s.name,
+				"applicant_name": applicants.get(s.job_applicant),
+				"status": s.status,
+				"attendance_response": s.attendance_response,
+				"attendance_mode": s.attendance_mode,
+				"attendance_remarks": s.attendance_remarks,
+				# live average of submitted scorecards (the stored total is only
+				# computed when HR marks the session Complete)
+				"total_score": round(sum(per_member.values()) / len(per_member), 2) if per_member else s.total_score,
+				"criterion_averages": averages,
+				"member_totals": per_member,
+			}
+		)
+	rows.sort(key=lambda r: -(r["total_score"] or 0))
+	return success(
+		data={
+			"criteria": criteria,
+			"panel": [{"user": u, "full_name": names.get(u, u)} for u in panel],
+			"rows": rows,
+		}
 	)

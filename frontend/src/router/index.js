@@ -31,6 +31,16 @@ const routes = [
 		component: () => import("../views/Login.vue"),
 	},
 	{
+		path: "/e-recruitment/verify-email",
+		name: "VerifyEmail",
+		component: () => import("../views/VerifyEmail.vue"),
+	},
+	{
+		path: "/e-recruitment/forgot-password",
+		name: "ForgotPassword",
+		component: () => import("../views/ForgotPassword.vue"),
+	},
+	{
 		path: "/HR",
 		component: () => import("../layouts/AdminLayout.vue"),
 		meta: { isAdmin: true },

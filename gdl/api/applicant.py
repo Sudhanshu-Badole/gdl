@@ -17,7 +17,7 @@ from gdl.utils.audit import set_application_status
 from gdl.utils.completeness import COMPLETENESS_THRESHOLD
 from gdl.utils.documents import DOCUMENT_KEYS, document_status_info, reset_document_status, tor_filename
 from gdl.utils.eligibility import check_vacancy_eligibility
-from gdl.utils.exam_scoring import finalize_attempt_grading
+from gdl.utils.exam_scoring import submit_attempt
 from gdl.utils.exceptions import gdl_error
 from gdl.utils.logger import get_logger
 from gdl.utils.notifications import notify_user, send_email_or_log
@@ -138,7 +138,7 @@ def _delete_child_row(fieldname, row_name):
 	return doc
 
 
-EDUCATION_FIELDS = ["qualification", "institution_name", "start_date", "completion_date", "grade_or_result", "score_percent"]
+EDUCATION_FIELDS = ["qualification", "qualification_level", "major", "institution_name", "start_date", "completion_date", "grade_or_result", "score_percent"]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -548,10 +548,12 @@ def respond_to_offer(job_offer, response):
 
 
 def _exam_schedule_for(application):
-	"""None until an Exam Attempt exists for this application (i.e. an exam
-	has actually been published for the vacancy and this applicant invited).
-	Score/pass-fail are withheld unless the vacancy owner opted into
-	publishing them (gdl_publish_exam_scores) and grading is complete."""
+	"""Shortlisted applicants see the published test with I'll attend / Can't
+	attend (no attempt exists until they confirm - see
+	confirm_exam_attendance_for_application); once an Exam Attempt exists it
+	carries the schedule. Score/pass-fail are withheld unless the vacancy
+	owner opted into publishing them (gdl_publish_exam_scores) and grading is
+	complete."""
 	attempt = frappe.db.get_value(
 		"Exam Attempt",
 		{"job_application": application.name},
@@ -559,18 +561,43 @@ def _exam_schedule_for(application):
 		as_dict=True,
 		order_by="creation desc",
 	)
+	exam_fields = ["name", "title", "opens_on", "closes_on", "venue", "instructions", "duration_minutes"]
 	if not attempt:
-		return None
+		if application.status != "Shortlisted":
+			return None
+		exam = frappe.db.get_value(
+			"Exam", {"job_opening": application.job_opening, "status": "Published"}, exam_fields, as_dict=True
+		)
+		if not exam:
+			return None
+		return {
+			"attempt": None,
+			"pending_confirmation": True,
+			"exam_title": exam.title,
+			"opens_on": exam.opens_on,
+			"closes_on": exam.closes_on,
+			"venue": exam.venue,
+			"instructions": exam.instructions,
+			"duration_minutes": exam.duration_minutes,
+			"status": "Invited",
+			"total_score": None,
+			"is_pass": None,
+			"attendance_response": "Pending",
+		}
 
-	exam = frappe.db.get_value("Exam", attempt.exam, ["title", "opens_on", "closes_on"], as_dict=True)
+	exam = frappe.db.get_value("Exam", attempt.exam, exam_fields, as_dict=True)
 	publish_scores = frappe.db.get_value("Job Opening", application.job_opening, "gdl_publish_exam_scores")
 	show_score = bool(publish_scores) and bool(attempt.is_fully_graded)
 
 	return {
 		"attempt": attempt.name,
+		"pending_confirmation": False,
 		"exam_title": exam.title,
 		"opens_on": exam.opens_on,
 		"closes_on": exam.closes_on,
+		"venue": exam.venue,
+		"instructions": exam.instructions,
+		"duration_minutes": exam.duration_minutes,
 		"status": attempt.status,
 		"total_score": attempt.total_score if show_score else None,
 		"is_pass": attempt.is_pass if show_score else None,
@@ -586,7 +613,7 @@ def _interview_schedule_for(application):
 	session = frappe.db.get_value(
 		"Interview Session",
 		{"job_application": application.name},
-		["name", "interview", "status", "total_score", "scheduled_on", "attendance_response"],
+		["name", "interview", "status", "total_score", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
 		as_dict=True,
 		order_by="creation desc",
 	)
@@ -609,6 +636,8 @@ def _interview_schedule_for(application):
 		"status": session.status,
 		"total_score": session.total_score if show_score else None,
 		"attendance_response": session.attendance_response,
+		"attendance_mode": session.attendance_mode,
+		"attendance_remarks": session.attendance_remarks,
 	}
 
 
@@ -647,7 +676,7 @@ def _check_exam_window(attempt, exam):
 def confirm_exam_attendance(attempt, response):
 	"""Purely informational - does not drive Exam Attempt.status or the
 	Job Application pipeline (HR still marks absence via
-	gdl.api.hr_exam.close_and_mark_absent). Lets HR see ahead of time who
+	gdl.api.hr_exam.mark_attempt_absent). Lets HR see ahead of time who
 	plans to attend, same accept/decline shape as respond_to_offer()."""
 	if response not in ("Confirmed", "Declined"):
 		gdl_error("Response must be Confirmed or Declined.")
@@ -656,6 +685,54 @@ def confirm_exam_attendance(attempt, response):
 	attempt_doc.db_set("attendance_response", response)
 	attempt_doc.db_set("attendance_responded_on", frappe.utils.now_datetime())
 	return success(message=f"You have {response.lower()} attendance for this test.")
+
+
+@frappe.whitelist(methods=["POST"])
+def confirm_exam_attendance_for_application(job_application, response):
+	"""A Shortlisted applicant answers the published test's invitation. "I'll
+	attend" creates their Exam Attempt and moves the application to
+	"Exam Invited / Scheduled" - that is what puts them in HR's test candidate
+	list, so no manual invitation is needed."""
+	if response not in ("Confirmed", "Declined"):
+		gdl_error("Response must be Confirmed or Declined.")
+
+	applicant_doc = _get_own_job_applicant()
+	application = frappe.get_doc("Job Application", job_application)
+	if application.job_applicant != applicant_doc.name:
+		gdl_error("Application not found.")
+	if application.status != "Shortlisted":
+		gdl_error("This application is not awaiting a test response.")
+
+	exam = frappe.db.get_value(
+		"Exam", {"job_opening": application.job_opening, "status": "Published"}, ["name", "closes_on"], as_dict=True
+	)
+	if not exam:
+		gdl_error("No test is open for this vacancy.")
+
+	if response == "Declined":
+		# Nothing is created - they stay Shortlisted and can still change their mind.
+		return success(message="Noted. You can still confirm attendance later while the test is open.")
+
+	if frappe.utils.now_datetime() > exam.closes_on:
+		gdl_error("The test window has closed.")
+
+	attempt = frappe.get_doc(
+		{
+			"doctype": "Exam Attempt",
+			"exam": exam.name,
+			"job_application": application.name,
+			"job_applicant": applicant_doc.name,
+			"status": "Invited",
+			"attendance_response": "Confirmed",
+			"attendance_responded_on": frappe.utils.now_datetime(),
+		}
+	)
+	attempt.insert(ignore_permissions=True)
+	# insert() forces owner to the acting user (this applicant) already - set
+	# explicitly anyway to match hr_exam.publish_exam's if_owner convention.
+	frappe.db.set_value("Exam Attempt", attempt.name, "owner", frappe.session.user)
+	set_application_status(application.name, "Exam Invited / Scheduled")
+	return success(data={"attempt": attempt.name}, message="Attendance confirmed. You're on the test candidate list.")
 
 
 def _get_own_interview_session(name):
@@ -667,16 +744,46 @@ def _get_own_interview_session(name):
 
 
 @frappe.whitelist(methods=["POST"])
-def confirm_interview_attendance(session, response):
-	"""Same informational-only shape as confirm_exam_attendance - HR still
-	marks absence via gdl.api.hr_interview.mark_not_attended."""
+def confirm_interview_attendance(session, response, mode=None, remarks=None):
+	"""Three-way answer: attend remotely, attend onsite, or can't attend.
+	response: Confirmed (with mode Remote/Onsite) or Declined (with a remarks
+	explanation, e.g. alternative availability). Still informational only -
+	HR marks absence via gdl.api.hr_interview.mark_not_attended."""
 	if response not in ("Confirmed", "Declined"):
 		gdl_error("Response must be Confirmed or Declined.")
+	mode = (mode or "").strip()
+	remarks = (remarks or "").strip()
+	if response == "Confirmed":
+		if mode not in ("Remote", "Onsite"):
+			gdl_error("Choose whether you will attend remotely or onsite.")
+		remarks = ""
+	else:
+		mode = ""
+		if not remarks:
+			gdl_error("Please tell us why you can't attend (and any dates you could make instead).")
 
 	session_doc = _get_own_interview_session(session)
 	session_doc.db_set("attendance_response", response)
+	session_doc.db_set("attendance_mode", mode or None)
+	session_doc.db_set("attendance_remarks", remarks or None)
 	session_doc.db_set("attendance_responded_on", frappe.utils.now_datetime())
-	return success(message=f"You have {response.lower()} attendance for this interview.")
+
+	if response == "Declined":
+		_notify_hr_interview_declined(session_doc, remarks)
+		return success(message="Thanks - we've recorded that you can't attend and passed your note to the recruitment team.")
+	return success(message=f"You have confirmed you will attend {'remotely' if mode == 'Remote' else 'onsite'}.")
+
+
+def _notify_hr_interview_declined(session_doc, remarks):
+	applicant = frappe.db.get_value("Job Applicant", session_doc.job_applicant, "applicant_name")
+	for user in frappe.get_all("Has Role", filters={"role": "HR Officer", "parenttype": "User"}, pluck="parent"):
+		if frappe.db.get_value("User", user, "enabled"):
+			notify_user(
+				user,
+				subject=f"{applicant} can't attend the interview: {remarks[:120]}",
+				document_type="Interview Session",
+				document_name=session_doc.name,
+			)
 
 
 @frappe.whitelist()
@@ -737,6 +844,7 @@ def get_exam_attempt(name):
 			"sequence",
 			"question_type",
 			"question_text",
+			"image",
 			"option_a",
 			"option_b",
 			"option_c",
@@ -772,6 +880,7 @@ def get_exam_attempt(name):
 			"exam": {
 				"title": exam.title,
 				"instructions": exam.instructions,
+				"venue": exam.venue,
 				"duration_minutes": exam.duration_minutes,
 				"opens_on": exam.opens_on,
 				"closes_on": exam.closes_on,
@@ -850,63 +959,6 @@ def submit_exam_attempt(name):
 	exam = frappe.get_doc("Exam", attempt.exam)
 	_check_exam_window(attempt, exam)
 
-	questions = frappe.get_all(
-		"Exam Question", filters={"exam": attempt.exam}, fields=["name", "question_type", "correct_option", "marks"]
-	)
-	question_by_name = {q.name: q for q in questions}
-
-	existing_rows = frappe.get_all(
-		"Exam Attempt Answer", filters={"parent": name}, fields=["name", "question", "selected_option"]
-	)
-	answered_questions = {row.question for row in existing_rows}
-
-	for row in existing_rows:
-		question = question_by_name.get(row.question)
-		if not question or question.question_type == "Short Answer":
-			continue
-		is_correct = row.selected_option == question.correct_option
-		frappe.db.set_value(
-			"Exam Attempt Answer",
-			row.name,
-			{
-				"is_correct": 1 if is_correct else 0,
-				"score_given": question.marks if is_correct else 0,
-				"is_graded": 1,
-			},
-		)
-
-	# A question the applicant left completely blank still needs a row -
-	# Short Answer so grading (and is_fully_graded) sees it as pending
-	# rather than silently skipped, Multiple Choice/True-or-False so it's
-	# scored 0 like any other wrong answer instead of just missing.
-	for question in questions:
-		if question.name in answered_questions:
-			continue
-		if question.question_type == "Short Answer":
-			row = {
-				"doctype": "Exam Attempt Answer",
-				"parent": name,
-				"parenttype": "Exam Attempt",
-				"parentfield": "answers",
-				"question": question.name,
-				"short_answer_text": "",
-			}
-		else:
-			row = {
-				"doctype": "Exam Attempt Answer",
-				"parent": name,
-				"parenttype": "Exam Attempt",
-				"parentfield": "answers",
-				"question": question.name,
-				"is_correct": 0,
-				"score_given": 0,
-				"is_graded": 1,
-			}
-		frappe.get_doc(row).insert(ignore_permissions=True)
-
-	attempt.db_set("status", "Submitted")
-	attempt.db_set("submitted_on", frappe.utils.now_datetime())
-	attempt.reload()
-	finalize_attempt_grading(attempt)
+	submit_attempt(attempt)
 
 	return success(message="Test submitted.")

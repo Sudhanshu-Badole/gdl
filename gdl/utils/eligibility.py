@@ -35,6 +35,34 @@ def _meets_min_degree_score(applicant_doc, min_score):
 	return False
 
 
+QUALIFICATION_LEVELS = ["Certificate", "Diploma", "Bachelor's Degree", "Master's Degree", "Doctorate"]
+
+
+def _split_majors(text):
+	return [m.strip().lower() for m in (text or "").replace("\n", ",").split(",") if m.strip()]
+
+
+def _education_matches(edu_row, requirement):
+	level = edu_row.get("qualification_level")
+	if level not in QUALIFICATION_LEVELS:
+		return False
+	if QUALIFICATION_LEVELS.index(level) < QUALIFICATION_LEVELS.index(requirement.qualification_level):
+		return False
+	accepted = _split_majors(requirement.accepted_majors)
+	if not accepted:
+		return True
+	major = (edu_row.get("major") or "").strip().lower()
+	return bool(major) and any(a in major or major in a for a in accepted)
+
+
+def _meets_required_qualifications(applicant_doc, requirements):
+	return any(
+		_education_matches(edu, req)
+		for req in requirements
+		for edu in applicant_doc.get("gdl_education") or []
+	)
+
+
 def _required_document_keys(job_opening_name):
 	return frappe.get_all(
 		"Job Opening Required Document",
@@ -71,6 +99,23 @@ def check_vacancy_eligibility(applicant_doc, opening):
 				f"This role requires a minimum qualification score of {min_degree_score}%. "
 				"Enter your score in the Education section."
 			)
+
+	requirements = frappe.get_all(
+		"Job Opening Required Qualification",
+		filters={"parent": opening.get("name")},
+		fields=["qualification_level", "accepted_majors"],
+		order_by="idx",
+	)
+	if requirements and not _meets_required_qualifications(applicant_doc, requirements):
+		options = "; ".join(
+			f"{r.qualification_level} or higher"
+			+ (f" in {r.accepted_majors.strip()}" if (r.accepted_majors or "").strip() else "")
+			for r in requirements
+		)
+		blockers.append(
+			f"This role requires one of: {options}. Add a matching entry (with its qualification level "
+			"and major) to your Education section."
+		)
 
 	if opening.get("gdl_experienced_vacancy") and not applicant_doc.get("gdl_experience_letter"):
 		blockers.append(

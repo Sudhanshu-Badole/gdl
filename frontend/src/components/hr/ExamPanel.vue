@@ -4,7 +4,7 @@
 		<div v-if="!exam" class="rounded-xl border border-gray-200 p-6">
 			<h2 class="mb-1 font-semibold text-ink">Create a test</h2>
 			<p class="mb-4 text-sm text-body">
-				Candidates already at "Test Invited / Scheduled" will be invited automatically once you publish.
+				Once you publish, every shortlisted applicant is notified. Those who choose "I'll attend" join the candidate list automatically.
 			</p>
 			<ExamBuilderForm :job-opening="props.jobOpening" @saved="load" />
 		</div>
@@ -90,51 +90,72 @@
 		<!-- Published: attempts + grading + advance -->
 		<div v-else class="space-y-6">
 			<div class="rounded-xl border border-gray-200 p-6">
-				<div class="flex items-start justify-between">
-					<div>
-						<h2 class="font-semibold text-ink">{{ exam.title }}</h2>
-						<p class="mt-1 text-sm text-body">
-							{{ formatDateTime(exam.opens_on) }} → {{ formatDateTime(exam.closes_on) }}
-							· {{ exam.duration_minutes }} min · Pass {{ exam.pass_marks }} / {{ exam.total_marks }}
-						</p>
+				<template v-if="editingDetails">
+					<h2 class="mb-4 font-semibold text-ink">Edit test details</h2>
+					<ExamBuilderForm :job-opening="props.jobOpening" :existing="exam" show-cancel @saved="onDetailsSaved" @cancel="editingDetails = false" />
+				</template>
+				<template v-else>
+					<div class="flex items-start justify-between">
+						<div>
+							<h2 class="font-semibold text-ink">{{ exam.title }}</h2>
+							<dl class="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+								<div><dt class="inline text-body">Opens: </dt><dd class="inline text-ink">{{ formatDateTime(exam.opens_on) }}</dd></div>
+								<div><dt class="inline text-body">Closes: </dt><dd class="inline text-ink">{{ formatDateTime(exam.closes_on) }}</dd></div>
+								<div><dt class="inline text-body">Duration: </dt><dd class="inline text-ink">{{ exam.duration_minutes }} min</dd></div>
+								<div><dt class="inline text-body">Pass marks: </dt><dd class="inline text-ink">{{ exam.pass_marks }} / {{ exam.total_marks }}</dd></div>
+								<div v-if="exam.venue" class="sm:col-span-2"><dt class="inline text-body">Venue: </dt><dd class="inline text-ink">{{ exam.venue }}</dd></div>
+							</dl>
+							<p v-if="exam.instructions" class="mt-2 whitespace-pre-wrap text-sm text-body">{{ exam.instructions }}</p>
+						</div>
+						<div class="flex shrink-0 items-center gap-3">
+							<span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Published</span>
+							<button
+								type="button"
+								class="rounded-md border border-gray-200 px-3 py-1.5 text-sm font-medium text-ink hover:bg-gray-50"
+								@click="editingDetails = true"
+							>
+								Edit
+							</button>
+						</div>
 					</div>
-					<span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Published</span>
-				</div>
-				<div class="mt-4 flex flex-wrap gap-3">
-					<button
-						type="button"
-						:disabled="publishing"
-						class="rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-ink hover:bg-gray-50 disabled:opacity-60"
-						@click="publish"
-					>
-						{{ publishing ? "Inviting..." : "Invite new candidates" }}
-					</button>
-					<button
-						type="button"
-						class="rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-ink hover:bg-gray-50"
-						@click="closeAndMarkAbsent"
-					>
-						Close & mark absent
-					</button>
-				</div>
-				<p class="mt-2 text-xs text-body">
-					"Invite new candidates" re-checks for anyone advanced to "Test Invited / Scheduled" since this test was
-					published and invites them - it won't re-invite anyone already invited.
-				</p>
-				<p v-if="publishMessage" class="mt-2 text-sm text-brand-700">{{ publishMessage }}</p>
-				<p v-if="publishError" class="mt-2 text-sm text-red-600">{{ publishError }}</p>
-				<p v-if="closeMessage" class="mt-2 text-sm text-brand-700">{{ closeMessage }}</p>
-				<p v-if="closeError" class="mt-2 text-sm text-red-600">{{ closeError }}</p>
+					<div class="mt-4 flex flex-wrap items-center gap-3">
+						<button
+							type="button"
+							:disabled="publishing"
+							class="rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-ink hover:bg-gray-50 disabled:opacity-60"
+							@click="publish"
+						>
+							{{ publishing ? "Sending..." : "Remind shortlisted applicants" }}
+						</button>
+						<span class="text-sm text-body">
+							{{ awaitingResponse }} shortlisted applicant(s) haven't confirmed yet.
+						</span>
+					</div>
+					<p class="mt-2 text-xs text-body">
+						No manual invitations are needed: shortlisted applicants are notified when the test is published, and anyone who
+						chooses "I'll attend" appears in the table below automatically.
+					</p>
+					<p v-if="publishMessage" class="mt-2 text-sm text-brand-700">{{ publishMessage }}</p>
+					<p v-if="publishError" class="mt-2 text-sm text-red-600">{{ publishError }}</p>
+				</template>
 			</div>
 
 			<div class="rounded-xl border border-gray-200 p-6">
-				<h2 class="mb-4 font-semibold text-ink">Attempts</h2>
-				<EmptyState v-if="!attempts.length" :icon="UsersIcon" title="No attempts yet" subtitle="Invited candidates will appear here." />
+				<h2 class="mb-4 font-semibold text-ink">Test candidates ({{ attempts.length }})</h2>
+				<EmptyState
+					v-if="!attempts.length"
+					:icon="UsersIcon"
+					title="No candidates yet"
+					subtitle="Shortlisted applicants who choose &quot;I'll attend&quot; will appear here automatically."
+				/>
 				<div v-else class="overflow-x-auto rounded-xl border border-gray-200">
 					<table class="w-full text-left text-sm">
 						<thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-body">
 							<tr>
+								<th class="px-4 py-3 font-medium">SL. No.</th>
 								<th class="px-4 py-3 font-medium">Applicant</th>
+								<th class="px-4 py-3 font-medium">CID</th>
+								<th class="px-4 py-3 font-medium">Phone</th>
 								<th class="px-4 py-3 font-medium">Status</th>
 								<th class="px-4 py-3 font-medium">Attending</th>
 								<th class="px-4 py-3 font-medium">Score</th>
@@ -143,12 +164,15 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-gray-100">
-							<template v-for="a in attempts" :key="a.name">
+							<template v-for="(a, i) in attempts" :key="a.name">
 								<tr>
+									<td class="px-4 py-3 text-body">{{ i + 1 }}</td>
 									<td class="px-4 py-3">
 										<p class="font-medium text-ink">{{ a.applicant_name }}</p>
 										<p class="text-xs text-body">{{ a.email_id }}</p>
 									</td>
+									<td class="px-4 py-3 text-body">{{ a.cid || "—" }}</td>
+									<td class="px-4 py-3 text-body">{{ a.phone || "—" }}</td>
 									<td class="px-4 py-3">
 										<StatusPill :status="a.status" />
 									</td>
@@ -158,19 +182,35 @@
 										<span v-if="!a.is_fully_graded">Pending</span>
 										<span v-else :class="a.is_pass ? 'text-brand-700' : 'text-red-600'">{{ a.is_pass ? "Pass" : "Fail" }}</span>
 									</td>
-									<td class="px-4 py-3 text-right">
+									<td class="whitespace-nowrap px-4 py-3 text-right">
 										<button
 											v-if="a.has_pending_grading"
 											type="button"
-											class="text-xs font-medium text-brand-700 hover:underline"
+											class="mr-3 text-xs font-medium text-brand-700 hover:underline"
 											@click="toggleGrading(a.name)"
 										>
-											{{ gradingFor === a.name ? "Close" : "Grade" }}
+											{{ gradingFor === a.name ? "Hide grading" : "Grade" }}
+										</button>
+										<button
+											v-if="a.status === 'In Progress'"
+											type="button"
+											class="mr-3 text-xs font-medium text-brand-700 hover:underline"
+											@click="closeCandidate(a)"
+										>
+											Close
+										</button>
+										<button
+											v-if="a.status === 'Invited' || a.status === 'In Progress'"
+											type="button"
+											class="text-xs font-medium text-red-600 hover:underline"
+											@click="markAbsent(a)"
+										>
+											Mark absent
 										</button>
 									</td>
 								</tr>
 								<tr v-if="gradingFor === a.name">
-									<td colspan="6" class="px-4 pb-4">
+									<td colspan="9" class="px-4 pb-4">
 										<ExamGradingForm :attempt="a.name" @saved="onGraded" @cancel="gradingFor = null" />
 									</td>
 								</tr>
@@ -178,6 +218,8 @@
 						</tbody>
 					</table>
 				</div>
+				<p v-if="rowMessage" class="mt-3 text-sm text-brand-700">{{ rowMessage }}</p>
+				<p v-if="rowError" class="mt-3 text-sm text-red-600">{{ rowError }}</p>
 			</div>
 
 			<div class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 p-4">
@@ -206,6 +248,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
 import EmptyState from "../applicant/EmptyState.vue";
@@ -235,8 +278,10 @@ const publishError = ref("");
 const publishMessage = ref("");
 
 const gradingFor = ref(null);
-const closeMessage = ref("");
-const closeError = ref("");
+const rowMessage = ref("");
+const rowError = ref("");
+const editingDetails = ref(false);
+const awaitingResponse = ref(0);
 
 const cutoff = ref(1);
 const advancing = ref(false);
@@ -265,6 +310,7 @@ async function loadQueue() {
 	try {
 		const res = await call("gdl.api.hr_exam.get_exam_queue", { job_opening: props.jobOpening });
 		attempts.value = res?.data?.attempts || [];
+		awaitingResponse.value = res?.data?.awaiting_response || 0;
 	} catch (err) {
 		loadError.value = err.messages?.[0] || "Could not load test attempts.";
 	}
@@ -285,6 +331,7 @@ function onQuestionSaved() {
 }
 
 async function removeQuestion(name) {
+	if (!(await confirmAction({ title: "Delete this question?", message: "This removes the question from the test.", confirmText: "Delete", tone: "danger" }))) return;
 	questionError.value = "";
 	try {
 		await call("gdl.api.hr_exam.delete_question", { name });
@@ -295,6 +342,7 @@ async function removeQuestion(name) {
 }
 
 async function publish() {
+	if (!(await confirmAction({ title: "Publish test?", message: "Every shortlisted applicant will be notified and asked to confirm attendance.", confirmText: "Publish", tone: "default" }))) return;
 	publishing.value = true;
 	publishError.value = "";
 	publishMessage.value = "";
@@ -322,19 +370,35 @@ async function onGraded() {
 	await loadQueue();
 }
 
-async function closeAndMarkAbsent() {
-	closeMessage.value = "";
-	closeError.value = "";
+async function onDetailsSaved() {
+	editingDetails.value = false;
+	await load();
+}
+
+async function markAbsent(a) {
+	if (!(await confirmAction({ title: "Mark as absent?", message: `${a.applicant_name} will be marked as not attended.`, confirmText: "Mark absent", tone: "danger" }))) return;
+	await rowAction("gdl.api.hr_exam.mark_attempt_absent", a.name, "Could not mark absent.");
+}
+
+async function closeCandidate(a) {
+	if (!(await confirmAction({ title: "Close this candidate's test?", message: `${a.applicant_name}'s test will be submitted now and scored on what they've answered.`, confirmText: "Close test", tone: "danger" }))) return;
+	await rowAction("gdl.api.hr_exam.close_attempt", a.name, "Could not close the test.");
+}
+
+async function rowAction(method, attempt, fallbackError) {
+	rowMessage.value = "";
+	rowError.value = "";
 	try {
-		const res = await call("gdl.api.hr_exam.close_and_mark_absent", { exam: exam.value.name });
-		closeMessage.value = res.message;
+		const res = await call(method, { attempt });
+		rowMessage.value = res.message;
 		await loadQueue();
 	} catch (err) {
-		closeError.value = err.messages?.[0] || "Could not close test.";
+		rowError.value = err.messages?.[0] || fallbackError;
 	}
 }
 
 async function advance() {
+	if (!(await confirmAction({ title: "Advance candidates?", message: "Candidates are moved to the next stage based on the cutoff.", confirmText: "Advance", tone: "default" }))) return;
 	advancing.value = true;
 	advanceMessage.value = "";
 	advanceError.value = "";

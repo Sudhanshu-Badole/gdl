@@ -14,7 +14,7 @@ from frappe.utils import get_url, now_datetime
 from gdl.api.hr import require_hr
 from gdl.api.response import success
 from gdl.utils.audit import set_application_status
-from gdl.utils.exam_scoring import finalize_attempt_grading
+from gdl.utils.exam_scoring import finalize_attempt_grading, submit_attempt
 from gdl.utils.exceptions import gdl_error, gdl_log_error
 from gdl.utils.notifications import notify_user, send_email_or_log
 
@@ -29,7 +29,7 @@ def _get_active_exam(job_opening):
 
 
 def _questions_for(exam_name, include_answers=True):
-	fields = ["name", "sequence", "question_type", "question_text", "option_a", "option_b", "option_c", "option_d", "marks"]
+	fields = ["name", "sequence", "question_type", "question_text", "image", "option_a", "option_b", "option_c", "option_d", "marks"]
 	if include_answers:
 		fields.append("correct_option")
 	return frappe.get_all("Exam Question", filters={"exam": exam_name}, fields=fields, order_by="sequence asc, creation asc")
@@ -51,9 +51,18 @@ def get_exam(job_opening):
 	)
 
 
+def _validate_schedule(opens_on, closes_on):
+	if not opens_on or not closes_on:
+		gdl_error("Enter both the test opening and closing date and time.")
+	if frappe.utils.get_datetime(closes_on) <= frappe.utils.get_datetime(opens_on):
+		gdl_error("The test closing time must be after the opening time.")
+
+
 @frappe.whitelist(methods=["POST"])
-def create_exam(job_opening, title, instructions, duration_minutes, opens_on, closes_on, pass_marks):
+def create_exam(job_opening, title, instructions, duration_minutes, opens_on, closes_on, pass_marks, venue=None):
 	require_hr()
+
+	_validate_schedule(opens_on, closes_on)
 
 	if _get_active_exam(job_opening):
 		gdl_error("A test already exists for this vacancy. Edit or archive it before creating another.")
@@ -64,6 +73,7 @@ def create_exam(job_opening, title, instructions, duration_minutes, opens_on, cl
 			"job_opening": job_opening,
 			"title": title,
 			"instructions": instructions,
+			"venue": venue,
 			"duration_minutes": duration_minutes,
 			"opens_on": opens_on,
 			"closes_on": closes_on,
@@ -77,21 +87,57 @@ def create_exam(job_opening, title, instructions, duration_minutes, opens_on, cl
 
 @frappe.whitelist(methods=["POST"])
 def update_exam(name, **fields):
+	"""Edit test details. Allowed while Draft or Published (client feedback:
+	admins must be able to correct details after creating the test); an
+	Archived test is frozen. Once published, applicants already see the old
+	schedule, so a changed schedule/venue re-notifies the candidates who have
+	confirmed attendance."""
 	require_hr()
 
 	exam = frappe.get_doc("Exam", name)
-	if exam.status != "Draft":
-		gdl_error("Only a Draft test can be edited.")
+	if exam.status not in ("Draft", "Published"):
+		gdl_error("An archived test can't be edited.")
 
-	for field in ("title", "instructions", "duration_minutes", "opens_on", "closes_on", "pass_marks"):
+	before = (str(exam.opens_on), str(exam.closes_on), exam.venue or "")
+	editable = ("title", "instructions", "venue", "duration_minutes", "opens_on", "closes_on", "pass_marks")
+	for field in editable:
 		if field in fields:
 			exam.set(field, fields[field])
+	_validate_schedule(exam.opens_on, exam.closes_on)
 	exam.save()
+
+	after = (str(exam.opens_on), str(exam.closes_on), exam.venue or "")
+	if exam.status == "Published" and before != after:
+		_notify_schedule_change(exam)
 	return success(data=exam.as_dict(), message="Test updated.")
 
 
+def _notify_schedule_change(exam):
+	job_title = frappe.db.get_value("Job Opening", exam.job_opening, "job_title")
+	for attempt in frappe.get_all(
+		"Exam Attempt", filters={"exam": exam.name, "status": "Invited"}, fields=["name", "job_applicant"]
+	):
+		email = frappe.db.get_value("Job Applicant", attempt.job_applicant, "email_id")
+		if not email:
+			continue
+		venue = f"<p>Venue: {frappe.utils.escape_html(exam.venue)}</p>" if exam.venue else ""
+		send_email_or_log(
+			recipients=[email],
+			subject=f"Test schedule updated - {job_title}",
+			message=f"<p>The schedule for your test has changed.</p><p>New window: {exam.opens_on} to {exam.closes_on}.</p>{venue}",
+			log_fallback=f"test schedule change for {email}, exam {exam.name}",
+		)
+		notify_user(
+			email,
+			subject=f"Test schedule updated - {job_title}",
+			document_type="Exam Attempt",
+			document_name=attempt.name,
+			link=f"/exams/{attempt.name}",
+		)
+
+
 @frappe.whitelist(methods=["POST"])
-def add_question(exam, question_type, question_text, marks, option_a=None, option_b=None, option_c=None, option_d=None, correct_option=None):
+def add_question(exam, question_type, question_text, marks, option_a=None, option_b=None, option_c=None, option_d=None, correct_option=None, image=None):
 	require_hr()
 
 	exam_doc = frappe.get_doc("Exam", exam)
@@ -109,6 +155,7 @@ def add_question(exam, question_type, question_text, marks, option_a=None, optio
 			"sequence": next_sequence,
 			"question_type": question_type,
 			"question_text": question_text,
+			"image": image,
 			"option_a": option_a,
 			"option_b": option_b,
 			"option_c": option_c,
@@ -161,6 +208,41 @@ def delete_question(name):
 	return success(message="Question removed.")
 
 
+def _venue_html(exam):
+	if not exam.venue:
+		return ""
+	return f"<p>Venue: {frappe.utils.escape_html(exam.venue)}</p>"
+
+
+def _shortlisted_invite_email(applicant_name, email_id, exam, job_title, job_application):
+	"""Shortlisted applicants aren't invited one by one any more - publishing
+	the test tells every Shortlisted applicant, and whoever confirms "I'll
+	attend" on their application page lands in the test candidate list
+	automatically (gdl.api.applicant.confirm_exam_attendance_for_application)."""
+	link = get_url(f"/applications/{job_application}")
+	send_email_or_log(
+		recipients=[email_id],
+		subject=f"Test scheduled - confirm your attendance - {job_title}",
+		message=f"""
+			<p>Hi {frappe.utils.escape_html(applicant_name)},</p>
+			<p>You've been shortlisted for <strong>{frappe.utils.escape_html(job_title)}</strong> and a test has been scheduled.</p>
+			<p>Test window: {exam.opens_on} to {exam.closes_on} ({exam.duration_minutes} minutes).</p>
+			{_venue_html(exam)}
+			<p>Please open your application and choose <strong>I'll attend</strong> or <strong>Can't attend</strong>:
+			<a href="{link}">{link}</a></p>
+		""",
+		log_fallback=f"shortlisted test invite for {email_id}, exam {exam.name}",
+	)
+	notify_user(
+		email_id,
+		subject=f"Test scheduled - confirm your attendance - {job_title}",
+		document_type="Job Application",
+		document_name=job_application,
+		link=f"/applications/{job_application}",
+		dedupe_on=f"exam-shortlist-{exam.name}",
+	)
+
+
 def _exam_invite_email(applicant, exam, job_title):
 	# User-facing copy says "test" (client feedback, Phase 2 relabel) - the
 	# route, doctype names, and Job Application.status vocabulary stay "exam"
@@ -170,6 +252,7 @@ def _exam_invite_email(applicant, exam, job_title):
 		<p>Hi {frappe.utils.escape_html(applicant['applicant_name'])},</p>
 		<p>You've been invited to take the test for <strong>{frappe.utils.escape_html(job_title)}</strong>.</p>
 		<p>Test window: {exam.opens_on} to {exam.closes_on} ({exam.duration_minutes} minutes).</p>
+		{_venue_html(exam)}
 		<p>Take the test here: <a href="{link}">{link}</a></p>
 		<p>Please confirm whether you'll be attending through the recruitment portal.</p>
 	"""
@@ -278,16 +361,49 @@ def publish_exam(name):
 	exam.status = "Published"
 	exam.save()
 
-	return success(data={"invited": invited}, message=f"Test published. {invited} candidate(s) invited.")
+	# No manual invitations: tell every Shortlisted applicant. Those who
+	# confirm attendance join the candidate list by themselves.
+	notified = _notify_shortlisted(exam, job_title)
+
+	return success(
+		data={"invited": invited, "notified": notified},
+		message=f"Test published. {notified} shortlisted applicant(s) notified to confirm attendance."
+		+ (f" {invited} already-invited candidate(s) added." if invited else ""),
+	)
+
+
+def _notify_shortlisted(exam, job_title):
+	notified = 0
+	for application in frappe.get_all(
+		"Job Application",
+		filters={"job_opening": exam.job_opening, "status": "Shortlisted"},
+		fields=["name", "job_applicant"],
+	):
+		applicant = frappe.db.get_value(
+			"Job Applicant", application.job_applicant, ["applicant_name", "email_id"], as_dict=True
+		)
+		if not applicant or not applicant.email_id:
+			continue
+		try:
+			_shortlisted_invite_email(applicant.applicant_name, applicant.email_id, exam, job_title, application.name)
+			notified += 1
+		except Exception as e:
+			gdl_log_error(f"Shortlisted test notice failed for {applicant.email_id}", exc=e)
+	return notified
 
 
 @frappe.whitelist()
 def get_exam_queue(job_opening):
+	"""One flat, score-ranked table of every candidate who confirmed (or was
+	invited) - highest score first, ungraded/absent last - carrying everything
+	HR needs to review without opening each applicant."""
 	require_hr()
 
 	exam = _get_active_exam(job_opening)
 	if not exam or exam.status != "Published":
-		return success(data={"exam": exam.as_dict() if exam else None, "attempts": []})
+		return success(data={"exam": exam.as_dict() if exam else None, "attempts": [], "awaiting_response": 0})
+
+	awaiting = frappe.db.count("Job Application", {"job_opening": job_opening, "status": "Shortlisted"})
 
 	attempts = frappe.get_all(
 		"Exam Attempt",
@@ -305,14 +421,14 @@ def get_exam_queue(job_opening):
 		order_by="creation asc",
 	)
 	if not attempts:
-		return success(data={"exam": exam.as_dict(), "attempts": []})
+		return success(data={"exam": exam.as_dict(), "attempts": [], "awaiting_response": awaiting})
 
 	applicants = {
 		row.name: row
 		for row in frappe.get_all(
 			"Job Applicant",
 			filters={"name": ["in", [a.job_applicant for a in attempts]]},
-			fields=["name", "applicant_name", "email_id"],
+			fields=["name", "applicant_name", "email_id", "phone_number", "gdl_cid_number"],
 		)
 	}
 	pending_attempts = set(
@@ -331,6 +447,8 @@ def get_exam_queue(job_opening):
 				"name": attempt.name,
 				"applicant_name": applicant.get("applicant_name"),
 				"email_id": applicant.get("email_id"),
+				"phone": applicant.get("phone_number"),
+				"cid": applicant.get("gdl_cid_number"),
 				"status": attempt.status,
 				"total_score": attempt.total_score,
 				"is_fully_graded": attempt.is_fully_graded,
@@ -340,7 +458,10 @@ def get_exam_queue(job_opening):
 			}
 		)
 
-	return success(data={"exam": exam.as_dict(), "attempts": rows})
+	# Highest score first; candidates with no score yet (not submitted /
+	# absent) sink to the bottom in sign-up order.
+	rows.sort(key=lambda r: (r["total_score"] is None or r["status"] == "Not Attended", -(r["total_score"] or 0)))
+	return success(data={"exam": exam.as_dict(), "attempts": rows, "awaiting_response": awaiting})
 
 
 @frappe.whitelist()
@@ -398,22 +519,42 @@ def get_attempt_detail(attempt):
 	return success(data={"attempt": attempt_doc.as_dict(), "questions": rows})
 
 
+def _own_published_attempt(attempt):
+	attempt_doc = frappe.get_doc("Exam Attempt", attempt)
+	exam_doc = frappe.get_doc("Exam", attempt_doc.exam)
+	if exam_doc.status != "Published":
+		gdl_error("This test is no longer active.")
+	return attempt_doc, exam_doc
+
+
 @frappe.whitelist(methods=["POST"])
-def close_and_mark_absent(exam):
+def mark_attempt_absent(attempt):
+	"""Per-candidate (replaces the old whole-test "Close & mark absent")."""
 	require_hr()
 
-	exam_doc = frappe.get_doc("Exam", exam)
-	if now_datetime() < exam_doc.closes_on:
-		gdl_error("The test window hasn't closed yet.")
+	attempt_doc, exam_doc = _own_published_attempt(attempt)
+	if attempt_doc.status not in ("Invited", "In Progress"):
+		gdl_error("Only a candidate who hasn't submitted can be marked absent.")
+	if now_datetime() < exam_doc.opens_on:
+		gdl_error("The test hasn't opened yet.")
 
-	attempts = frappe.get_all(
-		"Exam Attempt", filters={"exam": exam, "status": ["in", ["Invited", "In Progress"]]}, fields=["name", "job_application"]
-	)
-	for attempt in attempts:
-		frappe.db.set_value("Exam Attempt", attempt.name, "status", "Not Attended")
-		set_application_status(attempt.job_application, "Exam Not Attended")
+	frappe.db.set_value("Exam Attempt", attempt_doc.name, "status", "Not Attended")
+	set_application_status(attempt_doc.job_application, "Exam Not Attended")
+	return success(message="Candidate marked as not attended.")
 
-	return success(data={"marked_absent": len(attempts)}, message=f"{len(attempts)} candidate(s) marked not attended.")
+
+@frappe.whitelist(methods=["POST"])
+def close_attempt(attempt):
+	"""Per-candidate: end one candidate's in-progress test now and score what
+	they answered (e.g. their time is up or they were disqualified)."""
+	require_hr()
+
+	attempt_doc, _exam = _own_published_attempt(attempt)
+	if attempt_doc.status != "In Progress":
+		gdl_error("Only a test that is in progress can be closed.")
+
+	submit_attempt(attempt_doc)
+	return success(message="Test closed and scored.")
 
 
 @frappe.whitelist(methods=["POST"])
@@ -481,8 +622,8 @@ def advance_from_exam(job_opening, cutoff):
 			)
 		if in_progress:
 			gdl_error(
-				f"{in_progress} candidate(s) haven't submitted their test yet. Wait for the test window to "
-				"close, then use Close & mark absent before advancing."
+				f"{in_progress} candidate(s) haven't submitted their test yet. Wait for them to finish, "
+				"or use Close / Mark absent on each candidate, then advance."
 			)
 		gdl_error("No completed test candidates to advance.")
 

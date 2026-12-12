@@ -19,12 +19,21 @@
 		</div>
 
 		<div class="mt-6 rounded-md border border-gray-200 bg-gray-50 p-4">
-			<h2 class="mb-2 text-sm font-semibold text-ink">Bulk upload (CSV)</h2>
+			<h2 class="mb-2 text-sm font-semibold text-ink">Bulk upload from a document</h2>
 			<p class="text-xs text-body">
-				Columns: question_type, question_text, marks, category, tags, option_a, option_b, option_c, option_d, correct_option.
+				Write your questions in a table (Word .docx, Excel .xlsx or .csv) with a header row, then upload it here.
+				Columns: <strong>question_type</strong> (MCQ, T/F or SAQ), <strong>question_text</strong>, <strong>marks</strong>,
+				category, tags, option_a, option_b, option_c, option_d, <strong>correct_option</strong> (A-D; for T/F use A = True, B = False).
+				To add an image to a question, edit it after uploading.
 			</p>
-			<input type="file" accept=".csv" class="mt-2 text-sm" @change="onCsvChosen" />
+			<div class="mt-2 flex flex-wrap items-center gap-3">
+				<input type="file" accept=".docx,.xlsx,.csv" class="text-sm" @change="onFileChosen" />
+				<button type="button" class="text-xs font-medium text-brand-700 hover:underline" @click="downloadTemplate">Download CSV template</button>
+			</div>
 			<p v-if="uploadResult" class="mt-2 text-sm text-brand-700">{{ uploadResult }}</p>
+			<ul v-if="failedRows.length" class="mt-2 list-disc pl-5 text-sm text-red-600">
+				<li v-for="r in failedRows" :key="r.row">Row {{ r.row }}: {{ r.error }}</li>
+			</ul>
 			<p v-if="uploadError" class="mt-2 text-sm text-red-600">{{ uploadError }}</p>
 		</div>
 
@@ -59,6 +68,7 @@
 						<template v-if="q.category"> · {{ q.category }}</template>
 					</p>
 					<p class="mt-1 text-sm text-ink">{{ q.question_text }}</p>
+					<img v-if="q.image" :src="q.image" alt="" class="mt-2 max-h-20 rounded border border-gray-200" />
 					<p v-if="q.tags" class="mt-1 text-xs text-body">Tags: {{ q.tags }}</p>
 				</div>
 				<div class="flex shrink-0 gap-2">
@@ -72,8 +82,10 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
+import upload from "../../lib/upload";
 import QuestionBankItemForm from "../../components/hr/QuestionBankItemForm.vue";
 
 const questions = ref([]);
@@ -86,6 +98,7 @@ const showForm = ref(false);
 const editing = ref(null);
 const uploadResult = ref("");
 const uploadError = ref("");
+const failedRows = ref([]);
 
 async function load() {
 	try {
@@ -122,6 +135,7 @@ async function onSaved() {
 }
 
 async function remove(name) {
+	if (!(await confirmAction({ title: "Delete this question?", message: "It will be removed from the Question Bank.", confirmText: "Delete", tone: "danger" }))) return;
 	try {
 		await call("gdl.api.hr_question_bank.delete_bank_question", { name });
 		await load();
@@ -130,29 +144,17 @@ async function remove(name) {
 	}
 }
 
-function parseCsv(text) {
-	const lines = text.split(/\r?\n/).filter((l) => l.trim().length);
-	if (!lines.length) return [];
-	const headers = lines[0].split(",").map((h) => h.trim());
-	return lines.slice(1).map((line) => {
-		const cells = line.split(",").map((c) => c.trim());
-		const row = {};
-		headers.forEach((h, i) => (row[h] = cells[i] ?? ""));
-		return row;
-	});
-}
-
-async function onCsvChosen(e) {
+async function onFileChosen(e) {
 	const file = e.target.files[0];
 	if (!file) return;
 	uploadResult.value = "";
 	uploadError.value = "";
+	failedRows.value = [];
 	try {
-		const text = await file.text();
-		const rows = parseCsv(text);
-		const res = await call("gdl.api.hr_question_bank.bulk_upload_bank_questions", { rows: JSON.stringify(rows) });
+		const res = await upload("gdl.api.hr_question_bank.bulk_upload_bank_file", file);
 		if (res.success) {
 			uploadResult.value = res.message;
+			failedRows.value = (res.data?.results || []).filter((r) => !r.success);
 			await load();
 		} else {
 			uploadError.value = res.message || "Upload failed.";
@@ -162,5 +164,19 @@ async function onCsvChosen(e) {
 	} finally {
 		e.target.value = "";
 	}
+}
+
+function downloadTemplate() {
+	const csv =
+		"question_type,question_text,marks,category,tags,option_a,option_b,option_c,option_d,correct_option\n" +
+		'MCQ,"Which gas do plants absorb?",1,,science,Oxygen,Carbon dioxide,Nitrogen,Helium,B\n' +
+		"T/F,The sun is a star.,1,,,,,,,A\n" +
+		'SAQ,"Explain crop rotation.",5,,,,,,,\n';
+	const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = "question-bank-template.csv";
+	a.click();
+	URL.revokeObjectURL(url);
 }
 </script>

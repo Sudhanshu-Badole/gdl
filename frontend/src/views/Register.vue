@@ -5,15 +5,7 @@
 			Register once, then complete your profile and apply to roles that match your skills.
 		</p>
 
-		<div v-if="submitted" class="mt-8 rounded-xl border border-brand-200 bg-brand-50 p-6 text-sm text-brand-800">
-			<p class="font-semibold">Registration successful.</p>
-			<p class="mt-2">Please check your email to verify your account, then sign in.</p>
-			<router-link to="/e-recruitment/login" class="mt-4 inline-block font-semibold text-brand-700 hover:text-brand-800">
-				Go to sign in
-			</router-link>
-		</div>
-
-		<form v-else @submit.prevent="submit" class="mt-8 space-y-5">
+				<form @submit.prevent="submit" class="mt-8 space-y-5">
 			<div>
 				<label for="full_name" class="mb-1 block text-sm font-medium text-ink">Full name</label>
 				<input
@@ -57,14 +49,7 @@
 			</div>
 			<div>
 				<label for="password" class="mb-1 block text-sm font-medium text-ink">Password</label>
-				<input
-					id="password"
-					v-model="form.password"
-					type="password"
-					required
-					minlength="8"
-					class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-				/>
+				<PasswordInput id="password" v-model="form.password" :minlength="8" autocomplete="new-password" />
 				<p class="mt-1 text-xs text-body">At least 8 characters, with both uppercase and lowercase letters.</p>
 			</div>
 
@@ -88,11 +73,14 @@
 
 <script setup>
 import { reactive, ref } from "vue";
+import { useRouter } from "vue-router";
 import call from "../lib/call";
+import PasswordInput from "../components/shared/PasswordInput.vue";
+
+const router = useRouter();
 
 const form = reactive({ full_name: "", email: "", phone: "", password: "", cid_number: "" });
 const submitting = ref(false);
-const submitted = ref(false);
 const error = ref("");
 
 async function submit() {
@@ -100,7 +88,7 @@ async function submit() {
 	error.value = "";
 	try {
 		await call("gdl.api.public.register_applicant", { ...form });
-		submitted.value = true;
+		router.push({ path: "/e-recruitment/verify-email", query: { email: form.email.toLowerCase(), registered: "1" } });
 	} catch (e) {
 		error.value = e.messages?.[0] || e.message || "Registration failed. Please try again.";
 	} finally {

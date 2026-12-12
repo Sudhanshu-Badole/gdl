@@ -83,6 +83,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import call from "../../lib/call";
@@ -117,6 +118,7 @@ onMounted(async () => {
 });
 
 async function submit() {
+	if (!(await confirmAction({ title: "Submit application?", message: "Once submitted you cannot edit this application. Make sure your profile and documents are complete.", confirmText: "Submit application", tone: "default" }))) return;
 	submitting.value = true;
 	submitError.value = "";
 	try {

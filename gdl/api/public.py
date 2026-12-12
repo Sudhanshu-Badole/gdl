@@ -1,6 +1,7 @@
 import re
 
 import frappe
+from frappe.rate_limiter import rate_limit
 from frappe.utils import validate_email_address
 from frappe.utils.verified_command import verify_request
 
@@ -8,7 +9,7 @@ from gdl.api.response import success
 from gdl.utils.exceptions import gdl_error
 from gdl.utils.logger import get_logger
 from gdl.utils.vacancies import list_open_vacancies, list_vacancies
-from gdl.utils.verification import send_verification_email
+from gdl.utils.verification import check_verification_code, send_verification_email
 
 logger = get_logger("api.public")
 
@@ -56,14 +57,21 @@ def register_applicant(full_name, email, phone, password, cid_number):
 
 	_validate_registration_input(full_name, email, phone, password, cid_number)
 
-	if frappe.db.exists("User", email):
+	existing = frappe.db.get_value("User", email, ["enabled", "gdl_email_verified"], as_dict=True)
+	if existing and (existing.enabled or existing.gdl_email_verified):
 		gdl_error("An account with this email already exists")
+	if existing and not _is_pending_applicant(email):
+		gdl_error("An account with this email already exists")
+	if existing:
+		# Registered earlier but never verified - let them start over
+		# (new details/password + fresh code) instead of locking the email.
+		return _reregister_unverified(email, full_name, phone, password, cid_number)
 	# Client feedback (Phase 1): one applicant account per CID, regardless of
 	# which email it's registered under. The DB-level unique index on
 	# gdl_cid_number (setup_custom_fields.py) is the real backstop; this is
 	# just a friendlier pre-check than letting the insert below throw a raw
 	# DuplicateEntryError.
-	if frappe.db.exists("Job Applicant", {"gdl_cid_number": cid_number}):
+	if frappe.db.exists("Job Applicant", {"gdl_cid_number": cid_number, "email_id": ["!=", email]}):
 		gdl_error("An account with this CID number already exists")
 
 	name_parts = full_name.split(" ", 1)
@@ -74,7 +82,8 @@ def register_applicant(full_name, email, phone, password, cid_number):
 			"first_name": name_parts[0],
 			"last_name": name_parts[1] if len(name_parts) > 1 else None,
 			"phone": phone,
-			"enabled": 1,
+			# Activated only once the emailed code/link is confirmed.
+			"enabled": 0,
 			"user_type": "Website User",
 			"new_password": password,
 			"send_welcome_email": 0,
@@ -112,9 +121,91 @@ def register_applicant(full_name, email, phone, password, cid_number):
 	logger.info(f"applicant registered: {email}")
 
 	return success(
-		data={"redirect_to": "/complete-profile"},
-		message="Registration successful. Please check your email to verify your account.",
+		data={"email": email, "verification_required": True},
+		message="Registration almost complete. Enter the verification code we emailed you.",
 	)
+
+
+def _reregister_unverified(email, full_name, phone, password, cid_number):
+	if frappe.db.exists("Job Applicant", {"gdl_cid_number": cid_number, "email_id": ["!=", email]}):
+		gdl_error("An account with this CID number already exists")
+	user = frappe.get_doc("User", email)
+	name_parts = full_name.split(" ", 1)
+	user.first_name = name_parts[0]
+	user.last_name = name_parts[1] if len(name_parts) > 1 else None
+	user.phone = phone
+	user.new_password = password
+	user.flags.ignore_permissions = True
+	user.flags.ignore_password_policy = True
+	user.save()
+	applicant = frappe.db.get_value("Job Applicant", {"email_id": email})
+	if applicant:
+		frappe.db.set_value(
+			"Job Applicant",
+			applicant,
+			{"applicant_name": full_name, "phone_number": phone, "gdl_cid_number": cid_number},
+		)
+	send_verification_email(email, full_name)
+	return success(
+		data={"email": email, "verification_required": True},
+		message="Registration almost complete. Enter the verification code we emailed you.",
+	)
+
+
+def _is_pending_applicant(email):
+	"""A registered-but-unverified applicant: disabled, unverified, and holding
+	no role other than Applicant Portal User. Keeps this guest-reachable flow
+	from ever touching (or activating) a disabled HR/Panel/staff account."""
+	user = frappe.db.get_value("User", email, ["enabled", "gdl_email_verified"], as_dict=True)
+	if not user or user.enabled or user.gdl_email_verified:
+		return False
+	roles = set(frappe.get_all("Has Role", filters={"parent": email}, pluck="role"))
+	return roles == {APPLICANT_ROLE}
+
+
+def _activate_user(email):
+	frappe.db.set_value("User", email, {"enabled": 1, "gdl_email_verified": 1})
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def verify_email_code(email, code):
+	"""Confirm the emailed 6-digit code and activate the account."""
+	email = (email or "").strip().lower()
+	if not _is_pending_applicant(email) or not check_verification_code(email, code):
+		gdl_error("That code is incorrect or has expired. Request a new one.")
+	_activate_user(email)
+	frappe.db.commit()
+	return success(message="Email verified. You can now sign in.")
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=5, seconds=3600)
+def resend_verification_code(email):
+	email = (email or "").strip().lower()
+	user = frappe.db.get_value("User", email, ["full_name", "enabled", "gdl_email_verified"], as_dict=True)
+	# Same response whether or not the account exists/needs it - no probing.
+	if user and _is_pending_applicant(email):
+		send_verification_email(email, user.full_name)
+	return success(message="If this account is awaiting verification, a new code has been emailed.")
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=5, seconds=3600)
+def request_password_reset(email):
+	"""Forgot-password: emails Frappe's own signed reset link. Generic response
+	either way so the form can't be used to discover registered emails."""
+	email = (email or "").strip().lower()
+	user = frappe.db.get_value("User", email, ["enabled", "user_type"], as_dict=True)
+	if user and user.enabled and frappe.db.exists("Has Role", {"parent": email, "role": APPLICANT_ROLE}):
+		try:
+			user_doc = frappe.get_doc("User", email)
+			user_doc.validate_reset_password()
+			link = user_doc._reset_password(send_email=True)
+			logger.info(f"password reset link generated for {email}: {link}")
+		except Exception:
+			logger.exception("password reset email failed")
+			frappe.clear_last_message()
+	return success(message="If an account exists for that email, a password reset link has been sent.")
 
 
 @frappe.whitelist(allow_guest=True)
@@ -124,7 +215,7 @@ def verify_applicant_email():
 
 	email = frappe.form_dict.get("email")
 	if email and frappe.db.exists("User", email):
-		frappe.db.set_value("User", email, "gdl_email_verified", 1)
+		_activate_user(email)
 		frappe.db.commit()
 		frappe.respond_as_web_page(
 			"Email Verified", "Your email has been verified. You can now sign in.", indicator_color="green"
@@ -178,6 +269,12 @@ def get_vacancy_detail(name):
 		fields=["document_label"],
 		order_by="idx",
 		pluck="document_label",
+	)
+	opening["custom_required_qualifications"] = frappe.get_all(
+		"Job Opening Required Qualification",
+		filters={"parent": name},
+		fields=["qualification_level", "accepted_majors"],
+		order_by="idx",
 	)
 	return success(data=opening)
 

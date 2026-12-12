@@ -138,6 +138,38 @@
 				</div>
 				<p v-if="error" class="text-sm text-red-600">{{ error }}</p>
 				<p v-if="message" class="text-sm text-brand-700">{{ message }}</p>
+			
+				<div v-if="data.panel_scores?.length" class="rounded-xl border border-gray-200 p-4">
+					<h3 class="mb-3 text-sm font-semibold text-ink">Other panel members' scores</h3>
+					<div class="overflow-x-auto">
+						<table class="w-full text-left text-xs">
+							<thead class="text-body">
+								<tr>
+									<th class="py-1 pr-3 font-medium">Panel member</th>
+									<th v-for="row in rows" :key="row.criterion" class="py-1 pr-3 font-medium">{{ row.criterion_label }}</th>
+									<th class="py-1 pr-3 font-medium">Total</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr v-for="o in data.panel_scores" :key="o.panel_member" class="border-t border-gray-100 align-top">
+									<td class="py-1 pr-3 text-ink">{{ o.full_name }}</td>
+									<td v-for="row in rows" :key="row.criterion" class="py-1 pr-3">
+										{{ otherScore(o, row.criterion) }}
+									</td>
+									<td class="py-1 pr-3 font-medium text-ink">{{ o.total_score }}</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<ul class="mt-2 space-y-1 text-xs text-body">
+						<li v-for="o in data.panel_scores.filter((x) => x.overall_comments)" :key="o.panel_member">
+							<span class="font-medium text-ink">{{ o.full_name }}:</span> {{ o.overall_comments }}
+						</li>
+					</ul>
+				</div>
+				<p v-else-if="!data.is_submitted" class="text-xs text-body">
+					You'll see the other panel members' scores here once you submit yours.
+				</p>
 			</form>
 		</Tabs>
 	</div>
@@ -151,6 +183,7 @@
 </template>
 
 <script setup>
+import { confirmAction } from "../../lib/feedback";
 import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import call from "../../lib/call";
@@ -165,6 +198,11 @@ const route = useRoute();
 
 const activeTab = ref("Overview");
 const data = ref(null);
+
+function otherScore(other, criterion) {
+	const row = other.scores.find((x) => x.criterion === criterion);
+	return row ? row.score_given : "—";
+}
 const rows = ref([]);
 const overallComments = ref("");
 const loaded = ref(false);
@@ -259,7 +297,7 @@ onMounted(async () => {
 });
 
 async function save(submit) {
-	if (submit && !window.confirm("Submit your scores? Once submitted you will not be able to change them.")) return;
+	if (submit && !(await confirmAction({ title: "Submit your scores?", message: "Once submitted you will not be able to change them.", confirmText: "Submit scores" }))) return;
 	saving.value = true;
 	error.value = "";
 	message.value = "";

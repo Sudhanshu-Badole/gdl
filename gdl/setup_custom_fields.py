@@ -19,7 +19,11 @@ CUSTOM_FIELDS = {
 			"insert_after": "enabled",
 			"read_only": 1,
 			"no_copy": 1,
-		}
+		},
+		# Email-verification code state (hashed; never the plain code).
+		{"fieldname": "custom_email_code_hash", "label": "Email Code Hash", "fieldtype": "Data", "hidden": 1, "read_only": 1, "no_copy": 1, "insert_after": "gdl_email_verified"},
+		{"fieldname": "custom_email_code_expires", "label": "Email Code Expires", "fieldtype": "Datetime", "hidden": 1, "read_only": 1, "no_copy": 1, "insert_after": "custom_email_code_hash"},
+		{"fieldname": "custom_email_code_attempts", "label": "Email Code Attempts", "fieldtype": "Int", "hidden": 1, "read_only": 1, "no_copy": 1, "insert_after": "custom_email_code_expires"},
 	],
 	"Job Applicant": [
 		# Task 3.1 - Personal info
@@ -156,6 +160,16 @@ CUSTOM_FIELDS = {
 		},
 	],
 	"Job Opening": [
+		# Client feedback (Nov 2026, #1) - academic qualification + major a
+		# vacancy requires; enforced by gdl.utils.eligibility. Any ONE row
+		# satisfied by any ONE of the applicant's education entries is enough.
+		{
+			"fieldname": "custom_required_qualifications",
+			"label": "Required Qualifications",
+			"fieldtype": "Table",
+			"options": "Job Opening Required Qualification",
+			"insert_after": "gdl_min_degree_score",
+		},
 		# Task 4.0 - vacancy config (Vacancy Category doctype created by
 		# setup_doctypes.py - must run before this)
 		{
@@ -280,6 +294,17 @@ CUSTOM_FIELDS = {
 			"description": "Set only when HR records the candidate's response on their behalf, rather than the candidate responding themselves via the portal.",
 		},
 	],
+	# Client feedback (Nov 2026, #9): allowances are configured per position
+	# (Designation) and snapshotted onto each Job Offer when it's created.
+	"Designation": [
+		{
+			"fieldname": "custom_offer_allowances",
+			"label": "Offer Allowances",
+			"fieldtype": "Table",
+			"options": "Allowance Rate",
+			"insert_after": "description",
+		}
+	],
 	"Appointment Letter": [
 		{
 			"fieldname": "gdl_job_application",
@@ -299,6 +324,18 @@ CUSTOM_FIELDS = {
 		},
 	],
 }
+
+
+CUSTOM_FIELDS["Job Offer"].append(
+	{
+		"fieldname": "custom_allowances",
+		"label": "Allowances",
+		"fieldtype": "Table",
+		"options": "Allowance Rate",
+		"insert_after": "gdl_salary",
+		"read_only": 1,
+	}
+)
 
 
 # create_custom_field() only inserts when the field doesn't already exist -
