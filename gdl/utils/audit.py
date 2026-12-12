@@ -40,3 +40,23 @@ def set_application_status(application, new_status, action=None):
 		previous_value=previous_status,
 		new_value=new_status,
 	)
+
+	if new_status == "Interview Invited / Scheduled":
+		_invite_if_interview_live(application)
+
+
+def _invite_if_interview_live(application):
+	"""Someone just reached the interview stage while an interview is already
+	published: create their session right away (no manual invite step)."""
+	job_opening = frappe.db.get_value("Job Application", application, "job_opening")
+	interview = frappe.db.get_value(
+		"Interview Schedule", {"job_opening": job_opening, "status": "Published"}, "name"
+	)
+	if not interview:
+		return
+	from gdl.api.hr_interview import invite_pending_candidates
+
+	try:
+		invite_pending_candidates(frappe.get_doc("Interview Schedule", interview))
+	except Exception:
+		frappe.log_error(title="Auto interview invite failed", message=frappe.get_traceback())

@@ -8,6 +8,7 @@
 		/>
 
 		<template v-else>
+			<NotifyApplicantsBar :job-opening="jobOpening" stage="selection" :refresh-key="notifyKey" />
 			<p class="mb-4 text-sm text-body">
 				Ranking weight: <strong class="text-ink">{{ interviewWeight }}% interview</strong>
 				<template v-if="examWeight"> · <strong class="text-ink">{{ examWeight }}% test</strong></template>
@@ -79,6 +80,7 @@
 </template>
 
 <script setup>
+import NotifyApplicantsBar from "./NotifyApplicantsBar.vue";
 import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
@@ -99,7 +101,10 @@ const selected = ref([]);
 const actionMessage = ref("");
 const actionError = ref("");
 
+const notifyKey = ref(0);
+
 async function load() {
+	notifyKey.value++;
 	const res = await call("gdl.api.hr_selection.get_selection_ranking", { job_opening: props.jobOpening });
 	const data = res?.data || { rows: [], interview_weight: 100, exam_weight: 0 };
 	rows.value = data.rows;

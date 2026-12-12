@@ -133,17 +133,8 @@
 					</div>
 					<span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Published</span>
 				</div>
-				<button
-					type="button"
-					:disabled="publishing"
-					class="mt-4 rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-ink hover:bg-gray-50 disabled:opacity-60"
-					@click="publish"
-				>
-					{{ publishing ? "Inviting..." : "Invite new candidates" }}
-				</button>
-				<p class="mt-2 text-xs text-body">
-					Re-checks for anyone advanced to "Interview Invited / Scheduled" since this interview was published and
-					invites them - it won't re-invite anyone already invited.
+				<p class="mt-3 text-xs text-body">
+					Candidates are invited automatically as soon as they reach the interview stage - there is nothing to invite manually.
 				</p>
 				<p v-if="publishMessage" class="mt-2 text-sm text-brand-700">{{ publishMessage }}</p>
 				<p v-if="publishError" class="mt-2 text-sm text-red-600">{{ publishError }}</p>
@@ -158,7 +149,9 @@
 					<table class="w-full text-left text-sm">
 						<thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-body">
 							<tr>
+								<th class="px-4 py-3 font-medium">SL. No.</th>
 								<th class="px-4 py-3 font-medium">Applicant</th>
+								<th class="px-4 py-3 font-medium">Test score</th>
 								<th class="px-4 py-3 font-medium">Status</th>
 								<th class="px-4 py-3 font-medium">Scheduled</th>
 								<th class="px-4 py-3 font-medium">Attending</th>
@@ -168,12 +161,14 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-gray-100">
-							<template v-for="s in sessions" :key="s.name">
+							<template v-for="(s, i) in sessions" :key="s.name">
 								<tr>
+									<td class="px-4 py-3 text-body">{{ i + 1 }}</td>
 									<td class="px-4 py-3">
 										<p class="font-medium text-ink">{{ s.applicant_name }}</p>
 										<p class="text-xs text-body">{{ s.email_id }}</p>
 									</td>
+									<td class="px-4 py-3 text-body">{{ s.test_score ?? "—" }}</td>
 									<td class="px-4 py-3"><StatusPill :status="s.status" /></td>
 									<td class="px-4 py-3">
 										<input
@@ -406,7 +401,7 @@ const canPublish = computed(() => {
 });
 
 const gridKey = ref(0);
-const columnCount = computed(() => (interview.value?.score_entry_mode === "Compiled Scores" ? 6 : 7));
+const columnCount = computed(() => (interview.value?.score_entry_mode === "Compiled Scores" ? 8 : 9));
 
 function panelMemberLabel(user) {
 	const found = panelMembers.value.find((u) => u.name === user);

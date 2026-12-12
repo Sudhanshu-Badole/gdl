@@ -13,6 +13,7 @@ from frappe.utils import cint, now_datetime
 from gdl.api.response import success
 from gdl.utils.documents import tor_filename
 from gdl.utils.exam_scoring import get_exam_result_summary
+from gdl.utils.ranking import sort_by_test_score, test_scores
 from gdl.utils.exceptions import gdl_error
 from gdl.utils.notifications import notify_user
 
@@ -104,9 +105,12 @@ def get_interview_candidates(interview):
 	sessions = frappe.get_all(
 		"Interview Session",
 		filters={"interview": interview},
-		fields=["name", "job_applicant", "status", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
+		fields=["name", "job_application", "job_applicant", "status", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
 		order_by="creation asc",
 	)
+	_scores = test_scores([s.job_application for s in sessions])
+	sessions = sort_by_test_score([dict(s, test_score=_scores.get(s.job_application)) for s in sessions], "test_score")
+	sessions = [frappe._dict(s) for s in sessions]
 	applicants = {}
 	submitted = set()
 	if sessions:
@@ -129,6 +133,7 @@ def get_interview_candidates(interview):
 	rows = [
 		{
 			"session": s.name,
+			"test_score": s.test_score,
 			"applicant_name": applicants.get(s.job_applicant, {}).get("applicant_name"),
 			"status": s.status,
 			"submitted": s.name in submitted,
@@ -460,9 +465,11 @@ def get_scoring_grid(interview):
 	sessions = frappe.get_all(
 		"Interview Session",
 		filters={"interview": interview},
-		fields=["name", "job_applicant", "status", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
+		fields=["name", "job_application", "job_applicant", "status", "scheduled_on", "attendance_response", "attendance_mode", "attendance_remarks"],
 		order_by="creation asc",
 	)
+	_scores = test_scores([s.job_application for s in sessions])
+	sessions = [frappe._dict(s) for s in sort_by_test_score([dict(s, test_score=_scores.get(s.job_application)) for s in sessions], "test_score")]
 	names = [s.name for s in sessions]
 	applicants = {
 		a.name: a.applicant_name
@@ -497,6 +504,7 @@ def get_scoring_grid(interview):
 		rows.append(
 			{
 				"session": s.name,
+				"test_score": s.get("test_score"),
 				"applicant_name": applicants.get(s.job_applicant),
 				"status": s.status,
 				"scheduled_on": s.scheduled_on or interview_doc.scheduled_on,

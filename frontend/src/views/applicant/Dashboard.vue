@@ -102,7 +102,7 @@ const fixedDocumentRows = computed(() => {
 	const d = data.value.documents;
 	return [
 		{ label: "CV", uploaded: d.cv },
-		{ label: "National ID", uploaded: d.national_id },
+		{ label: "CID", uploaded: d.national_id },
 		{ label: "Academic Certificate", uploaded: d.academic_certificate },
 		{ label: "Experience Letter", uploaded: d.experience_letter },
 	];

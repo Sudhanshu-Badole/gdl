@@ -2,7 +2,7 @@
 	<div class="rounded-xl border border-gray-200 p-6">
 		<h2 class="mb-1 font-semibold text-ink">Score review</h2>
 		<p class="mb-4 text-xs text-body">
-			Every candidate in one table: average score per criterion and each panel member's total. Ranked by interview score.
+			Every candidate in one table: average score per criterion and each panel member's total. Listed in descending order of test score.
 		</p>
 		<EmptyState v-if="loaded && !grid.rows.length" :icon="UsersIcon" title="No candidates yet" subtitle="Scores appear here once candidates are interviewed." />
 		<div v-else-if="loaded" class="overflow-x-auto rounded-xl border border-gray-200">
@@ -11,6 +11,7 @@
 					<tr>
 						<th class="px-3 py-3 font-medium">SL. No.</th>
 						<th class="px-3 py-3 font-medium">Applicant</th>
+						<th class="px-3 py-3 font-medium">Test score</th>
 						<th class="px-3 py-3 font-medium">Attending</th>
 						<th v-for="c in grid.criteria" :key="c.name" class="px-3 py-3 font-medium normal-case">
 							<span class="block text-ink">{{ c.criterion_label }} <span class="text-body">(/{{ c.max_score }})</span></span>
@@ -24,6 +25,7 @@
 					<tr v-for="(r, i) in grid.rows" :key="r.session">
 						<td class="px-3 py-3 text-body">{{ i + 1 }}</td>
 						<td class="px-3 py-3 font-medium text-ink">{{ r.applicant_name }}</td>
+						<td class="px-3 py-3 text-body">{{ r.test_score ?? "—" }}</td>
 						<td class="px-3 py-3 text-xs text-body">{{ attendanceLabel(r) }}</td>
 						<td v-for="c in grid.criteria" :key="c.name" class="px-3 py-3 text-body">{{ r.criterion_averages[c.name] ?? "—" }}</td>
 						<td v-for="p in grid.panel" :key="p.user" class="px-3 py-3 text-body">{{ r.member_totals[p.user] ?? "—" }}</td>

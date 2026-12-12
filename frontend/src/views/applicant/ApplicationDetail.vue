@@ -18,6 +18,13 @@
 							Closes: {{ fmtDateTime(detail.exam_schedule.closes_on) }}
 							<template v-if="detail.exam_schedule.duration_minutes"> · {{ detail.exam_schedule.duration_minutes }} minutes</template>
 						</p>
+						<p class="mt-1 text-sm text-ink">
+							<span class="font-medium">Mode:</span> {{ detail.exam_schedule.delivery_mode || "Online" }}
+							<template v-if="detail.exam_schedule.question_format"> &middot; <span class="font-medium">Questions:</span> {{ detail.exam_schedule.question_format }}</template>
+						</p>
+						<p v-if="detail.exam_schedule.location_map_link" class="mt-1 text-sm">
+							<a :href="detail.exam_schedule.location_map_link" target="_blank" rel="noopener" class="font-medium text-brand-700 hover:underline">View venue on Google Maps</a>
+						</p>
 						<p v-if="detail.exam_schedule.venue" class="mt-1 whitespace-pre-line text-sm text-ink">
 							<span class="font-medium">Venue:</span> {{ detail.exam_schedule.venue }}
 						</p>

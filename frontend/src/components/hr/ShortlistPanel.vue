@@ -14,6 +14,7 @@
 		/>
 
 		<template v-else>
+			<NotifyApplicantsBar :job-opening="jobOpening" stage="shortlist" :refresh-key="notifyKey" />
 			<div v-if="selected.length" class="mb-3 flex items-center gap-2 rounded-md bg-gray-50 px-4 py-2">
 				<span class="text-sm text-body">{{ selected.length }} selected</span>
 				<button
@@ -106,6 +107,7 @@
 </template>
 
 <script setup>
+import NotifyApplicantsBar from "./NotifyApplicantsBar.vue";
 import { confirmAction } from "../../lib/feedback";
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
@@ -127,7 +129,10 @@ const advancing = ref(false);
 const actionMessage = ref("");
 const actionError = ref("");
 
+const notifyKey = ref(0);
+
 async function load() {
+	notifyKey.value++;
 	const res = await call("gdl.api.hr_shortlisting.get_shortlisting_queue", { job_opening: props.jobOpening });
 	data.value = res?.data || { template: null, applications: [], exam_required: false };
 	selected.value = [];

@@ -9,10 +9,34 @@
 			<textarea v-model="form.instructions" rows="4" placeholder="Rules, materials allowed, how the test works..." class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"></textarea>
 			<p class="mt-1 text-xs text-body">Applicants see these on their application and before they begin the test.</p>
 		</div>
-		<div>
-			<label class="mb-1 block text-sm font-medium text-ink">Venue (for onsite tests)</label>
-			<textarea v-model="form.venue" rows="2" placeholder="e.g. GDL Head Office, Conference Room 2, Thimphu" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"></textarea>
-			<p class="mt-1 text-xs text-body">Shown to applicants with the test schedule. Leave blank for an online-only test.</p>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div>
+				<label class="mb-1 block text-sm font-medium text-ink">Test mode</label>
+				<select v-model="form.delivery_mode" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm">
+					<option value="Online">Online</option>
+					<option value="Onsite">Onsite</option>
+				</select>
+			</div>
+			<div>
+				<label class="mb-1 block text-sm font-medium text-ink">Question type</label>
+				<select v-model="form.question_format" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm">
+					<option value="">Not specified</option>
+					<option value="MCQ">MCQ</option>
+					<option value="Short Answer">Short answer</option>
+					<option value="Subject Related">Subject related</option>
+				</select>
+			</div>
+		</div>
+		<div v-if="form.delivery_mode === 'Onsite'" class="space-y-4">
+			<div>
+				<label class="mb-1 block text-sm font-medium text-ink">Venue / location</label>
+				<textarea v-model="form.venue" rows="2" placeholder="e.g. GDL Head Office, Conference Room 2, Thimphu" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm"></textarea>
+			</div>
+			<div>
+				<label class="mb-1 block text-sm font-medium text-ink">Google Map link</label>
+				<input v-model="form.location_map_link" type="url" placeholder="https://maps.google.com/..." class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
+				<p class="mt-1 text-xs text-body">Shown to applicants with the test schedule so they can find the venue.</p>
+			</div>
 		</div>
 		<div class="grid gap-4 sm:grid-cols-3">
 			<div>
@@ -80,14 +104,17 @@ function initialForm() {
 		return {
 			title: props.existing.title,
 			instructions: props.existing.instructions || "",
+			delivery_mode: props.existing.delivery_mode || "Online",
 			venue: props.existing.venue || "",
+			location_map_link: props.existing.location_map_link || "",
+			question_format: props.existing.question_format || "",
 			duration_minutes: props.existing.duration_minutes,
 			opens_on: toLocalInput(props.existing.opens_on),
 			closes_on: toLocalInput(props.existing.closes_on),
 			pass_marks: props.existing.pass_marks,
 		};
 	}
-	return { title: "", instructions: "", venue: "", duration_minutes: 60, opens_on: "", closes_on: "", pass_marks: 0 };
+	return { title: "", instructions: "", delivery_mode: "Online", venue: "", location_map_link: "", question_format: "", duration_minutes: 60, opens_on: "", closes_on: "", pass_marks: 0 };
 }
 
 const form = ref(initialForm());

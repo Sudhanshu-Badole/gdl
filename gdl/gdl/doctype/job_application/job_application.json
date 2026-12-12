@@ -11,7 +11,8 @@
   "job_applicant",
   "job_opening",
   "status",
-  "cover_letter"
+  "cover_letter",
+  "notified_status"
  ],
  "fields": [
   {
@@ -44,6 +45,15 @@
    "fieldname": "cover_letter",
    "fieldtype": "Text",
    "label": "Cover Letter"
+  },
+  {
+   "fieldname": "notified_status",
+   "fieldtype": "Data",
+   "label": "Last Notified Status",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "description": "The status the applicant was last notified about (see HR > Notify applicants)."
   }
  ],
  "grid_page_length": 50,

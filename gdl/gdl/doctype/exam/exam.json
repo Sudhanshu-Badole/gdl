@@ -11,7 +11,10 @@
   "job_opening",
   "title",
   "instructions",
+  "delivery_mode",
   "venue",
+  "location_map_link",
+  "question_format",
   "duration_minutes",
   "opens_on",
   "closes_on",
@@ -42,10 +45,34 @@
    "label": "Instructions"
   },
   {
+   "fieldname": "delivery_mode",
+   "fieldtype": "Select",
+   "label": "Test Mode",
+   "options": "Online\nOnsite",
+   "default": "Online",
+   "reqd": 1
+  },
+  {
    "fieldname": "venue",
    "fieldtype": "Small Text",
-   "label": "Venue (onsite tests)",
-   "description": "Shown to applicants with the test schedule. Leave blank for an online-only test."
+   "label": "Venue / Location",
+   "description": "Shown to applicants with the test schedule. Leave blank for an online-only test.",
+   "depends_on": "eval:doc.delivery_mode==\"Onsite\""
+  },
+  {
+   "fieldname": "location_map_link",
+   "fieldtype": "Data",
+   "label": "Google Map Link",
+   "options": "URL",
+   "depends_on": "eval:doc.delivery_mode==\"Onsite\"",
+   "description": "Link to the venue on Google Maps (shown to applicants)."
+  },
+  {
+   "fieldname": "question_format",
+   "fieldtype": "Select",
+   "label": "Question Type",
+   "options": "\nMCQ\nShort Answer\nSubject Related",
+   "description": "What kind of questions applicants should expect."
   },
   {
    "fieldname": "duration_minutes",

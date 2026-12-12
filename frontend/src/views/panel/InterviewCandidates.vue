@@ -20,6 +20,7 @@
 					<tr>
 						<th class="px-3 py-3 font-medium">SL. No.</th>
 						<th class="px-3 py-3 font-medium">Applicant</th>
+						<th class="px-3 py-3 font-medium">Test score</th>
 						<th class="px-3 py-3 font-medium">Attending</th>
 						<th v-for="c in data.criteria" :key="c.name" class="min-w-[8rem] px-3 py-3 font-medium normal-case">
 							<span class="block text-ink">{{ c.criterion_label }} <span class="text-body">(/{{ c.max_score }})</span></span>
@@ -37,6 +38,7 @@
 								<p class="font-medium text-ink">{{ r.applicant_name }}</p>
 								<p class="text-xs text-body">{{ formatDateTime(r.scheduled_on) }}</p>
 							</td>
+							<td class="px-3 py-3 text-body">{{ r.test_score ?? "—" }}</td>
 							<td class="px-3 py-3 text-xs text-body">{{ attendanceLabel(r) }}</td>
 							<template v-if="r.conflict === true">
 								<td :colspan="data.criteria.length + 1" class="px-3 py-3 text-xs text-amber-800">You declared a conflict of interest for this candidate.</td>
@@ -84,7 +86,7 @@
 							</td>
 						</tr>
 						<tr v-if="openOthers === r.session">
-							<td :colspan="data.criteria.length + 5" class="bg-gray-50 px-3 pb-4 pt-2">
+							<td :colspan="data.criteria.length + 6" class="bg-gray-50 px-3 pb-4 pt-2">
 								<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-body">Other panel members' scores - {{ r.applicant_name }}</p>
 								<table class="w-full text-left text-xs">
 									<thead class="text-body">

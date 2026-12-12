@@ -561,7 +561,7 @@ def _exam_schedule_for(application):
 		as_dict=True,
 		order_by="creation desc",
 	)
-	exam_fields = ["name", "title", "opens_on", "closes_on", "venue", "instructions", "duration_minutes"]
+	exam_fields = ["name", "title", "opens_on", "closes_on", "venue", "instructions", "duration_minutes", "delivery_mode", "location_map_link", "question_format"]
 	if not attempt:
 		if application.status != "Shortlisted":
 			return None
@@ -577,6 +577,9 @@ def _exam_schedule_for(application):
 			"opens_on": exam.opens_on,
 			"closes_on": exam.closes_on,
 			"venue": exam.venue,
+			"delivery_mode": exam.delivery_mode,
+			"location_map_link": exam.location_map_link,
+			"question_format": exam.question_format,
 			"instructions": exam.instructions,
 			"duration_minutes": exam.duration_minutes,
 			"status": "Invited",
@@ -596,6 +599,9 @@ def _exam_schedule_for(application):
 		"opens_on": exam.opens_on,
 		"closes_on": exam.closes_on,
 		"venue": exam.venue,
+		"delivery_mode": exam.delivery_mode,
+		"location_map_link": exam.location_map_link,
+		"question_format": exam.question_format,
 		"instructions": exam.instructions,
 		"duration_minutes": exam.duration_minutes,
 		"status": attempt.status,
@@ -881,6 +887,9 @@ def get_exam_attempt(name):
 				"title": exam.title,
 				"instructions": exam.instructions,
 				"venue": exam.venue,
+				"delivery_mode": exam.delivery_mode,
+				"location_map_link": exam.location_map_link,
+				"question_format": exam.question_format,
 				"duration_minutes": exam.duration_minutes,
 				"opens_on": exam.opens_on,
 				"closes_on": exam.closes_on,
@@ -911,7 +920,8 @@ def log_exam_violation(attempt, event_type):
 
 	max_violations = frappe.utils.cint(frappe.db.get_single_value("Recruitment Settings", "max_exam_violations_before_autosubmit"))
 	violation_count = len(attempt_doc.violations)
-	should_auto_submit = bool(max_violations) and violation_count >= max_violations
+	# "more than N times" - the Nth violation is the last warning, the (N+1)th ends the test
+	should_auto_submit = bool(max_violations) and violation_count > max_violations
 	return success(data={"violation_count": violation_count, "should_auto_submit": should_auto_submit})
 
 

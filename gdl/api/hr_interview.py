@@ -23,6 +23,7 @@ from gdl.api.hr import require_hr
 from gdl.api.response import success
 from gdl.utils.audit import log_action, set_application_status
 from gdl.utils.exam_scoring import get_exam_result_summary
+from gdl.utils.ranking import sort_by_test_score, test_scores
 from gdl.utils.exceptions import gdl_error, gdl_log_error
 from gdl.utils.notifications import notify_user, send_email_or_log
 
@@ -310,37 +311,12 @@ def _panel_assignment_email(user_email, interview, job_title, candidate_count):
 	)
 
 
-@frappe.whitelist(methods=["POST"])
-def publish_interview(name):
-	require_hr()
-
-	interview = frappe.get_doc("Interview Schedule", name)
-	# Draft -> first publish. Published -> re-publish: a candidate advanced
-	# to "Interview Invited / Scheduled" after the first publish would
-	# otherwise never get an Interview Session, since that only happens
-	# here - so calling this again on an already-Published interview is how
-	# HR sweeps in anyone who arrived late (the loop below already skips
-	# anyone already invited).
-	if interview.status not in ("Draft", "Published"):
-		gdl_error("Only a Draft or Published interview can be published.")
-
-	# Compiled Scores has no panel involvement at all - nothing to configure
-	# but the interview itself.
-	if interview.score_entry_mode != "Compiled Scores":
-		criteria = _criteria_for(interview.name)
-		if not criteria:
-			gdl_error("Add at least one criterion before publishing.")
-		if not interview.panel_members:
-			gdl_error("Assign at least one panel member before publishing.")
-
-	# Only one Published interview per vacancy at a time - archive whatever
-	# else was live before (excluding this interview itself, in case it's
-	# already the Published one being re-run to invite late arrivals).
-	for other in frappe.get_all(
-		"Interview Schedule", filters={"job_opening": interview.job_opening, "status": "Published", "name": ["!=", interview.name]}
-	):
-		frappe.db.set_value("Interview Schedule", other.name, "status", "Archived")
-
+def invite_pending_candidates(interview):
+	"""Create an Interview Session (and send the invite) for every candidate
+	at "Interview Invited / Scheduled" who doesn't have one yet. Idempotent.
+	Runs when an interview is published and again automatically whenever
+	someone is advanced to the interview stage, or HR opens the Interviews
+	tab - so there is no manual "invite new candidates" step any more."""
 	job_title = frappe.db.get_value("Job Opening", interview.job_opening, "job_title")
 
 	candidates = frappe.get_all(
@@ -394,6 +370,41 @@ def publish_interview(name):
 				_panel_assignment_email(user_email, interview, job_title, invited)
 			except Exception as e:
 				gdl_log_error(f"Panel assignment email failed for {user_email}", exc=e)
+	return invited
+
+
+@frappe.whitelist(methods=["POST"])
+def publish_interview(name):
+	require_hr()
+
+	interview = frappe.get_doc("Interview Schedule", name)
+	# Draft -> first publish. Published -> re-publish: a candidate advanced
+	# to "Interview Invited / Scheduled" after the first publish would
+	# otherwise never get an Interview Session, since that only happens
+	# here - so calling this again on an already-Published interview is how
+	# HR sweeps in anyone who arrived late (the loop below already skips
+	# anyone already invited).
+	if interview.status not in ("Draft", "Published"):
+		gdl_error("Only a Draft or Published interview can be published.")
+
+	# Compiled Scores has no panel involvement at all - nothing to configure
+	# but the interview itself.
+	if interview.score_entry_mode != "Compiled Scores":
+		criteria = _criteria_for(interview.name)
+		if not criteria:
+			gdl_error("Add at least one criterion before publishing.")
+		if not interview.panel_members:
+			gdl_error("Assign at least one panel member before publishing.")
+
+	# Only one Published interview per vacancy at a time - archive whatever
+	# else was live before (excluding this interview itself, in case it's
+	# already the Published one being re-run to invite late arrivals).
+	for other in frappe.get_all(
+		"Interview Schedule", filters={"job_opening": interview.job_opening, "status": "Published", "name": ["!=", interview.name]}
+	):
+		frappe.db.set_value("Interview Schedule", other.name, "status", "Archived")
+
+	invited = invite_pending_candidates(interview)
 
 	interview.status = "Published"
 	interview.save()
@@ -408,6 +419,8 @@ def get_interview_queue(job_opening):
 	interview = _get_active_interview(job_opening)
 	if not interview or interview.status != "Published":
 		return success(data={"interview": interview.as_dict() if interview else None, "sessions": []})
+
+	invite_pending_candidates(interview)
 
 	sessions = frappe.get_all(
 		"Interview Session",
@@ -445,11 +458,13 @@ def get_interview_queue(job_opening):
 		feedback_counts[row.interview_session] = feedback_counts.get(row.interview_session, 0) + 1
 
 	panel_count = len(interview.panel_members)
+	scores = test_scores([s.job_application for s in sessions])
 	rows = []
 	for session in sessions:
 		applicant = applicants.get(session.job_applicant, {})
 		rows.append(
 			{
+				"test_score": scores.get(session.job_application),
 				"name": session.name,
 				"applicant_name": applicant.get("applicant_name"),
 				"email_id": applicant.get("email_id"),
@@ -464,7 +479,7 @@ def get_interview_queue(job_opening):
 			}
 		)
 
-	return success(data={"interview": interview.as_dict(), "sessions": rows})
+	return success(data={"interview": interview.as_dict(), "sessions": sort_by_test_score(rows, "test_score")})
 
 
 @frappe.whitelist(methods=["POST"])
@@ -699,9 +714,10 @@ def get_scoring_grid(interview):
 	sessions = frappe.get_all(
 		"Interview Session",
 		filters={"interview": interview},
-		fields=["name", "job_applicant", "status", "total_score", "attendance_response", "attendance_mode", "attendance_remarks"],
+		fields=["name", "job_application", "job_applicant", "status", "total_score", "attendance_response", "attendance_mode", "attendance_remarks"],
 		order_by="creation asc",
 	)
+	scores_by_application = test_scores([s.job_application for s in sessions])
 	applicants = {
 		a.name: a.applicant_name
 		for a in frappe.get_all(
@@ -736,6 +752,7 @@ def get_scoring_grid(interview):
 		rows.append(
 			{
 				"session": s.name,
+				"test_score": scores_by_application.get(s.job_application),
 				"applicant_name": applicants.get(s.job_applicant),
 				"status": s.status,
 				"attendance_response": s.attendance_response,
@@ -748,7 +765,7 @@ def get_scoring_grid(interview):
 				"member_totals": per_member,
 			}
 		)
-	rows.sort(key=lambda r: -(r["total_score"] or 0))
+	rows = sort_by_test_score(rows, "test_score")
 	return success(
 		data={
 			"criteria": criteria,

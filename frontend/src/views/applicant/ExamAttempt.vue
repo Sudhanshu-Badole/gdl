@@ -21,7 +21,14 @@
 		<div v-else-if="data.attempt.status === 'Invited'" class="rounded-xl border border-gray-200 p-6">
 			<h1 class="text-2xl font-bold text-ink">{{ data.exam.title }}</h1>
 			<p class="mt-1 text-sm text-body">{{ data.job_title }}</p>
-			<p v-if="data.exam.venue" class="mt-4 text-sm text-ink"><span class="font-medium">Venue:</span> {{ data.exam.venue }}</p>
+			<p class="mt-4 text-sm text-ink">
+				<span class="font-medium">Mode:</span> {{ data.exam.delivery_mode || "Online" }}
+				<template v-if="data.exam.question_format"> &middot; <span class="font-medium">Questions:</span> {{ data.exam.question_format }}</template>
+			</p>
+			<p v-if="data.exam.venue" class="mt-1 text-sm text-ink"><span class="font-medium">Venue:</span> {{ data.exam.venue }}</p>
+			<p v-if="data.exam.location_map_link" class="mt-1 text-sm">
+				<a :href="data.exam.location_map_link" target="_blank" rel="noopener" class="font-medium text-brand-700 hover:underline">View venue on Google Maps</a>
+			</p>
 			<p v-if="data.exam.instructions" class="mt-4 whitespace-pre-wrap text-sm text-ink">{{ data.exam.instructions }}</p>
 			<dl class="mt-4 space-y-1 text-sm">
 				<div class="flex justify-between"><dt class="text-body">Duration</dt><dd class="text-ink">{{ data.exam.duration_minutes }} minutes</dd></div>
@@ -43,16 +50,10 @@
 		</div>
 
 		<div v-if="showStartConfirm && data.attempt.status === 'Invited'" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-			<div class="max-w-md rounded-xl bg-white p-6">
-				<h2 class="text-lg font-bold text-ink">Before you start</h2>
-				<p class="mt-2 text-sm text-body">
-					This test runs in full-screen mode. Leaving full-screen or switching to another tab or window will be logged and may
-					affect your result<template v-if="data.max_violations"> (this attempt is auto-submitted after {{ data.max_violations }}
-					such violations)</template>. This can't fully prevent switching apps on your device, but repeated attempts are recorded
-					for HR to review.
-				</p>
-				<p v-if="startError" class="mt-2 text-sm text-red-600">{{ startError }}</p>
-				<div class="mt-4 flex justify-end gap-2">
+			<div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6">
+				<ExamCautionNotice :max-violations="Number(data.max_violations) || 0" />
+				<p v-if="startError" class="mt-3 text-sm text-red-600">{{ startError }}</p>
+				<div class="mt-5 flex justify-end gap-2">
 					<button
 						type="button"
 						class="rounded-md border border-gray-200 px-3 py-1.5 text-sm font-medium text-ink hover:bg-gray-50"
@@ -66,7 +67,7 @@
 						class="rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
 						@click="confirmStart"
 					>
-						{{ starting ? "Starting..." : "Start test in full screen" }}
+						{{ starting ? "Starting..." : "I understand - start test in full screen" }}
 					</button>
 				</div>
 			</div>
@@ -154,6 +155,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import call from "../../lib/call";
 import ExamLockdownOverlay from "../../components/applicant/ExamLockdownOverlay.vue";
+import ExamCautionNotice from "../../components/applicant/ExamCautionNotice.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -223,6 +225,10 @@ function isInProgress() {
 	return data.value?.attempt.status === "In Progress";
 }
 
+function blockClipboard(e) {
+	if (isInProgress()) e.preventDefault();
+}
+
 function handleBeforeUnload(e) {
 	if (!isInProgress()) return;
 	e.preventDefault();
@@ -275,12 +281,14 @@ onMounted(() => {
 	window.addEventListener("beforeunload", handleBeforeUnload);
 	document.addEventListener("fullscreenchange", handleFullscreenChange);
 	document.addEventListener("visibilitychange", handleVisibilityChange);
+	for (const evt of ["copy", "cut", "paste"]) document.addEventListener(evt, blockClipboard);
 });
 onBeforeUnmount(() => {
 	if (timerHandle) clearInterval(timerHandle);
 	window.removeEventListener("beforeunload", handleBeforeUnload);
 	document.removeEventListener("fullscreenchange", handleFullscreenChange);
 	document.removeEventListener("visibilitychange", handleVisibilityChange);
+	for (const evt of ["copy", "cut", "paste"]) document.removeEventListener(evt, blockClipboard);
 });
 onBeforeRouteLeave(async () => {
 	if (!isInProgress()) return true;

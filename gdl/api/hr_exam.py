@@ -58,11 +58,23 @@ def _validate_schedule(opens_on, closes_on):
 		gdl_error("The test closing time must be after the opening time.")
 
 
+def _validate_delivery(delivery_mode, venue, location_map_link):
+	if delivery_mode not in ("Online", "Onsite"):
+		gdl_error("Choose whether the test is online or onsite.")
+	if delivery_mode == "Onsite":
+		if not (venue or "").strip():
+			gdl_error("Enter the venue for an onsite test.")
+		link = (location_map_link or "").strip()
+		if link and not link.lower().startswith(("http://", "https://")):
+			gdl_error("The map link must start with http:// or https://.")
+
+
 @frappe.whitelist(methods=["POST"])
-def create_exam(job_opening, title, instructions, duration_minutes, opens_on, closes_on, pass_marks, venue=None):
+def create_exam(job_opening, title, instructions, duration_minutes, opens_on, closes_on, pass_marks, venue=None, delivery_mode="Online", location_map_link=None, question_format=None):
 	require_hr()
 
 	_validate_schedule(opens_on, closes_on)
+	_validate_delivery(delivery_mode, venue, location_map_link)
 
 	if _get_active_exam(job_opening):
 		gdl_error("A test already exists for this vacancy. Edit or archive it before creating another.")
@@ -73,7 +85,10 @@ def create_exam(job_opening, title, instructions, duration_minutes, opens_on, cl
 			"job_opening": job_opening,
 			"title": title,
 			"instructions": instructions,
-			"venue": venue,
+			"delivery_mode": delivery_mode,
+			"venue": venue if delivery_mode == "Onsite" else None,
+			"location_map_link": location_map_link if delivery_mode == "Onsite" else None,
+			"question_format": question_format or None,
 			"duration_minutes": duration_minutes,
 			"opens_on": opens_on,
 			"closes_on": closes_on,
@@ -98,15 +113,19 @@ def update_exam(name, **fields):
 	if exam.status not in ("Draft", "Published"):
 		gdl_error("An archived test can't be edited.")
 
-	before = (str(exam.opens_on), str(exam.closes_on), exam.venue or "")
-	editable = ("title", "instructions", "venue", "duration_minutes", "opens_on", "closes_on", "pass_marks")
+	before = (str(exam.opens_on), str(exam.closes_on), exam.venue or "", exam.delivery_mode, exam.location_map_link or "")
+	editable = ("title", "instructions", "venue", "delivery_mode", "location_map_link", "question_format", "duration_minutes", "opens_on", "closes_on", "pass_marks")
 	for field in editable:
 		if field in fields:
 			exam.set(field, fields[field])
 	_validate_schedule(exam.opens_on, exam.closes_on)
+	_validate_delivery(exam.delivery_mode, exam.venue, exam.location_map_link)
+	if exam.delivery_mode == "Online":
+		exam.venue = None
+		exam.location_map_link = None
 	exam.save()
 
-	after = (str(exam.opens_on), str(exam.closes_on), exam.venue or "")
+	after = (str(exam.opens_on), str(exam.closes_on), exam.venue or "", exam.delivery_mode, exam.location_map_link or "")
 	if exam.status == "Published" and before != after:
 		_notify_schedule_change(exam)
 	return success(data=exam.as_dict(), message="Test updated.")
@@ -121,6 +140,8 @@ def _notify_schedule_change(exam):
 		if not email:
 			continue
 		venue = f"<p>Venue: {frappe.utils.escape_html(exam.venue)}</p>" if exam.venue else ""
+		if exam.location_map_link:
+			venue += f'<p>Map: <a href="{frappe.utils.escape_html(exam.location_map_link)}">{frappe.utils.escape_html(exam.location_map_link)}</a></p>'
 		send_email_or_log(
 			recipients=[email],
 			subject=f"Test schedule updated - {job_title}",

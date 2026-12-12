@@ -103,7 +103,13 @@
 								<div><dt class="inline text-body">Closes: </dt><dd class="inline text-ink">{{ formatDateTime(exam.closes_on) }}</dd></div>
 								<div><dt class="inline text-body">Duration: </dt><dd class="inline text-ink">{{ exam.duration_minutes }} min</dd></div>
 								<div><dt class="inline text-body">Pass marks: </dt><dd class="inline text-ink">{{ exam.pass_marks }} / {{ exam.total_marks }}</dd></div>
+								<div><dt class="inline text-body">Mode: </dt><dd class="inline text-ink">{{ exam.delivery_mode || "Online" }}</dd></div>
+								<div v-if="exam.question_format"><dt class="inline text-body">Question type: </dt><dd class="inline text-ink">{{ exam.question_format }}</dd></div>
 								<div v-if="exam.venue" class="sm:col-span-2"><dt class="inline text-body">Venue: </dt><dd class="inline text-ink">{{ exam.venue }}</dd></div>
+								<div v-if="exam.location_map_link" class="sm:col-span-2">
+									<dt class="inline text-body">Map: </dt>
+									<dd class="inline"><a :href="exam.location_map_link" target="_blank" rel="noopener" class="text-brand-700 hover:underline">Open in Google Maps</a></dd>
+								</div>
 							</dl>
 							<p v-if="exam.instructions" class="mt-2 whitespace-pre-wrap text-sm text-body">{{ exam.instructions }}</p>
 						</div>
@@ -191,22 +197,38 @@
 										>
 											{{ gradingFor === a.name ? "Hide grading" : "Grade" }}
 										</button>
-										<button
-											v-if="a.status === 'In Progress'"
-											type="button"
-											class="mr-3 text-xs font-medium text-brand-700 hover:underline"
-											@click="closeCandidate(a)"
-										>
-											Close
-										</button>
-										<button
-											v-if="a.status === 'Invited' || a.status === 'In Progress'"
-											type="button"
-											class="text-xs font-medium text-red-600 hover:underline"
-											@click="markAbsent(a)"
-										>
-											Mark absent
-										</button>
+										<div v-if="a.status === 'Invited' || a.status === 'In Progress'" class="relative inline-block text-left">
+											<button
+												type="button"
+												class="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-ink hover:bg-gray-50"
+												@click.stop="toggleActions(a.name, $event)"
+											>
+												Action
+												<span aria-hidden="true">&#9662;</span>
+											</button>
+											<div
+												v-if="actionsFor === a.name"
+												class="fixed z-50 w-36 rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+												:style="{ top: actionsPos.top + 'px', left: actionsPos.left + 'px' }"
+												@click.stop
+											>
+												<button
+													v-if="a.status === 'In Progress'"
+													type="button"
+													class="block w-full px-3 py-1.5 text-left text-xs text-ink hover:bg-gray-50"
+													@click="actionsFor = null; closeCandidate(a)"
+												>
+													Close test
+												</button>
+												<button
+													type="button"
+													class="block w-full px-3 py-1.5 text-left text-xs text-red-600 hover:bg-gray-50"
+													@click="actionsFor = null; markAbsent(a)"
+												>
+													Mark absent
+												</button>
+											</div>
+										</div>
 									</td>
 								</tr>
 								<tr v-if="gradingFor === a.name">
@@ -249,7 +271,7 @@
 
 <script setup>
 import { confirmAction } from "../../lib/feedback";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onBeforeUnmount } from "vue";
 import call from "../../lib/call";
 import EmptyState from "../applicant/EmptyState.vue";
 import StatusPill from "../applicant/StatusPill.vue";
@@ -374,6 +396,31 @@ async function onDetailsSaved() {
 	editingDetails.value = false;
 	await load();
 }
+
+const actionsFor = ref(null);
+const actionsPos = ref({ top: 0, left: 0 });
+// The menu is fixed-positioned (not absolute) so the table's horizontal
+// scroll container can't clip it.
+function toggleActions(name, event) {
+	if (actionsFor.value === name) {
+		actionsFor.value = null;
+		return;
+	}
+	const rect = event.currentTarget.getBoundingClientRect();
+	actionsPos.value = { top: rect.bottom + 4, left: Math.max(8, rect.right - 144) };
+	actionsFor.value = name;
+}
+function closeActions() {
+	actionsFor.value = null;
+}
+onMounted(() => {
+	document.addEventListener("click", closeActions);
+	window.addEventListener("scroll", closeActions, true);
+});
+onBeforeUnmount(() => {
+	document.removeEventListener("click", closeActions);
+	window.removeEventListener("scroll", closeActions, true);
+});
 
 async function markAbsent(a) {
 	if (!(await confirmAction({ title: "Mark as absent?", message: `${a.applicant_name} will be marked as not attended.`, confirmText: "Mark absent", tone: "danger" }))) return;
