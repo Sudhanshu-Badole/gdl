@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 gdl.patches.add_erecruitment_desktop_icon
 gdl.patches.seed_default_offer_allowances
+gdl.patches.rename_gdl_desktop_icon

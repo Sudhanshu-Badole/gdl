@@ -1,5 +1,5 @@
 app_name = "gdl"
-app_title = "Gdl"
+app_title = "e-Recruitment"
 app_publisher = "Sudhanshu Badole"
 app_description = "GDL"
 app_email = "sudhanshubadole@gmail.com"
