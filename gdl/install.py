@@ -20,6 +20,19 @@ def after_install():
 			"run install-app gdl again."
 		)
 	ensure_department_root()
+	refresh_job_offer_status_options()
+
+
+def refresh_job_offer_status_options():
+	"""Fixtures import Custom Fields before Property Setters, and each Custom
+	Field import re-validates the whole doctype. A Job Offer status options
+	override left by an earlier failed install (without "Draft") would make
+	that validation fail, so bring it up to date first."""
+	name = "Job Offer-status-options"
+	value = "Awaiting Response\nAccepted\nRejected\nCancelled\nExpired\nDraft"
+	if frappe.db.exists("Property Setter", name):
+		frappe.db.set_value("Property Setter", name, "value", value)
+		frappe.clear_cache(doctype="Job Offer")
 
 
 def ensure_department_root():
