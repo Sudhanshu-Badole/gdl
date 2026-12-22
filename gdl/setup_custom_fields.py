@@ -272,10 +272,23 @@ CUSTOM_FIELDS = {
 			"insert_after": "gdl_department",
 		},
 		{
+			# Printed on the Appointment Order (see Print Format "Appointment Order").
+			"fieldname": "custom_grade",
+			"label": "Position Level / Grade",
+			"fieldtype": "Data",
+			"insert_after": "gdl_salary",
+		},
+		{
+			"fieldname": "custom_tmfr_scale",
+			"label": "TMFR Scale",
+			"fieldtype": "Data",
+			"insert_after": "custom_grade",
+		},
+		{
 			"fieldname": "gdl_response_deadline",
 			"label": "Response Deadline",
 			"fieldtype": "Date",
-			"insert_after": "gdl_salary",
+			"insert_after": "custom_tmfr_scale",
 		},
 		{
 			"fieldname": "gdl_responded_on",

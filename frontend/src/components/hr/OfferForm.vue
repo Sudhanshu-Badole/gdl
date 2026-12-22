@@ -43,6 +43,16 @@
 				<input v-model="form.response_deadline" type="date" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
 				<p class="mt-1 text-xs text-body">Defaults to 5 days from today if left blank.</p>
 			</div>
+			<div>
+				<label class="mb-1 block text-sm font-medium text-ink">Position level / grade</label>
+				<input v-model="form.grade" type="text" placeholder="e.g. P3" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
+				<p class="mt-1 text-xs text-body">Printed on the appointment order.</p>
+			</div>
+			<div>
+				<label class="mb-1 block text-sm font-medium text-ink">TMFR scale</label>
+				<input v-model="form.tmfr_scale" type="text" placeholder="e.g. 45,000" class="w-full rounded-md border border-gray-200 px-3 py-2 text-sm" />
+				<p class="mt-1 text-xs text-body">Printed on the appointment order.</p>
+			</div>
 			<div class="sm:col-span-2">
 				<label class="mb-1 block text-sm font-medium text-ink">TFMR</label>
 				<textarea
@@ -85,6 +95,8 @@ const form = ref({
 	reporting_manager: "",
 	company: "GreenDigital Limited",
 	salary: null,
+	grade: "",
+	tmfr_scale: "",
 	joining_date: "",
 	response_deadline: "",
 });
@@ -130,6 +142,8 @@ async function save() {
 			department: form.value.department || null,
 			response_deadline: form.value.response_deadline || null,
 			salary: form.value.salary,
+			grade: form.value.grade || null,
+			tmfr_scale: form.value.tmfr_scale || null,
 		});
 		if (res.success) {
 			emit("saved");

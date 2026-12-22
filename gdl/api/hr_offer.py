@@ -74,6 +74,8 @@ def create_offer(
 	department=None,
 	response_deadline=None,
 	salary=None,
+	grade=None,
+	tmfr_scale=None,
 ):
 	require_hr()
 
@@ -107,6 +109,8 @@ def create_offer(
 			"gdl_department": department,
 			"gdl_response_deadline": response_deadline or add_days(today(), _response_window_days()),
 			"gdl_salary": salary,
+			"custom_grade": grade,
+			"custom_tmfr_scale": tmfr_scale,
 		}
 	)
 	# Snapshot this position's allowance rates onto the offer.

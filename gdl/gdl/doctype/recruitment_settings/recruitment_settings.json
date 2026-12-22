@@ -10,6 +10,11 @@
   "policy_section",
   "offer_response_window_days",
   "auto_issue_appointment_letter",
+  "appointment_order_section",
+  "appointment_signatory_name",
+  "appointment_signatory_designation",
+  "appointment_signature_image",
+  "appointment_stamp_image",
   "exam_section",
   "max_exam_violations_before_autosubmit",
   "offer_allowances_section",
@@ -72,6 +77,35 @@
    "label": "Default Allowances",
    "options": "Allowance Rate",
    "description": "Used on offers for any designation that has no allowances of its own (set per designation under Designation > Offer Allowances)."
+  },
+  {
+   "fieldname": "appointment_order_section",
+   "fieldtype": "Section Break",
+   "label": "Appointment Order"
+  },
+  {
+   "fieldname": "appointment_signatory_name",
+   "fieldtype": "Data",
+   "label": "Signatory Name",
+   "default": "Ngawang Norbu"
+  },
+  {
+   "fieldname": "appointment_signatory_designation",
+   "fieldtype": "Data",
+   "label": "Signatory Designation",
+   "default": "Chief Executive Officer"
+  },
+  {
+   "fieldname": "appointment_signature_image",
+   "fieldtype": "Attach Image",
+   "label": "Signature Image",
+   "description": "Printed above the signatory name on the appointment order."
+  },
+  {
+   "fieldname": "appointment_stamp_image",
+   "fieldtype": "Attach Image",
+   "label": "Stamp Image",
+   "description": "Printed beside the signature on the appointment order."
   }
  ],
  "grid_page_length": 50,

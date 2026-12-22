@@ -98,9 +98,9 @@ fixtures = [
 	# Job Opening customizations made via Customize Form: the VAC-.YYYY.-.####
 	# naming series (property=autoname), plus label relabels (Department ->
 	# Office, posted_on -> Open Date - client feedback, Phase 1).
-	{"dt": "Property Setter", "filters": [["doc_type", "in", ["Job Opening", "Job Offer"]]]},
+	{"dt": "Property Setter", "filters": [["doc_type", "in", ["Job Opening", "Job Offer", "Appointment Letter"]]]},
 	# Offer letter template (client feedback Nov 2026: allowance wording + signatory)
-	{"dt": "Print Format", "filters": [["name", "=", "Job Offer Letter"]]},
+	{"dt": "Print Format", "filters": [["name", "in", ["Job Offer Letter", "Appointment Order"]]]},
 	# Standard HRMS master data that isn't guaranteed to exist on every site
 	# (see gdl/setup_master_data.py - this bit a real user when it was missing)
 	{"dt": "Job Applicant Source"},
@@ -184,7 +184,7 @@ website_route_rules = [
 # ------------
 
 # before_install = "gdl.install.before_install"
-# after_install = "gdl.install.after_install"
+after_install = "gdl.install.after_install"
 
 # Uninstallation
 # ------------
@@ -355,3 +355,6 @@ scheduler_events = {
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
+
+# Jinja helpers available inside print formats
+jinja = {"methods": ["gdl.utils.print_helpers.image_data_uri"]}
