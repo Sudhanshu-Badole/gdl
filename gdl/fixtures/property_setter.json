@@ -77,7 +77,7 @@
   "property": "options",
   "property_type": "Small Text",
   "row_name": null,
-  "value": "Awaiting Response\nAccepted\nRejected\nCancelled\nExpired"
+  "value": "Awaiting Response\nAccepted\nRejected\nCancelled\nExpired\nDraft"
  },
  {
   "default_value": null,

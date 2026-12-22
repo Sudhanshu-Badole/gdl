@@ -22,7 +22,7 @@ LABEL_PROPERTY_SETTERS = [
 ]
 
 OPTIONS_PROPERTY_SETTERS = [
-	("Job Offer", "status", "Awaiting Response\nAccepted\nRejected\nCancelled\nExpired"),
+	("Job Offer", "status", "Awaiting Response\nAccepted\nRejected\nCancelled\nExpired\nDraft"),
 ]
 
 
