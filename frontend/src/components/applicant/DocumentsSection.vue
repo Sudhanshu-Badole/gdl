@@ -22,10 +22,19 @@
 					</a>
 					<span v-else class="text-xs text-body">Not uploaded</span>
 				</div>
-				<label class="cursor-pointer rounded-md border border-gray-200 px-3 py-1.5 text-sm font-medium text-ink hover:bg-gray-50">
-					{{ applicant[doc.field] ? "Replace" : "Upload" }}
-					<input type="file" accept=".pdf,.jpg,.jpeg,.png,.docx" class="hidden" @change="(e) => uploadFixed(e, doc.method)" />
-				</label>
+				<div class="flex items-center gap-2">
+					<span v-if="pendingFixed[doc.method]" class="max-w-[10rem] truncate text-xs text-body">{{ pendingFixed[doc.method].name }}</span>
+					<label class="cursor-pointer rounded-md border border-gray-200 px-3 py-1.5 text-sm font-medium text-ink hover:bg-gray-50">
+						{{ applicant[doc.field] ? "Replace" : "Upload" }}
+						<input type="file" accept=".pdf,.jpg,.jpeg,.png,.docx" class="hidden" @change="(e) => pickFixed(e, doc.method)" />
+					</label>
+					<template v-if="pendingFixed[doc.method]">
+						<button type="button" :disabled="savingFixed === doc.method" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60" @click="saveFixed(doc)">
+							{{ savingFixed === doc.method ? "Saving..." : "Save" }}
+						</button>
+						<button type="button" :disabled="savingFixed === doc.method" class="text-xs font-medium text-body hover:underline" @click="delete pendingFixed[doc.method]">Cancel</button>
+					</template>
+				</div>
 			</div>
 		</div>
 		<p v-if="fixedError" class="mt-2 text-xs text-red-600">{{ fixedError }}</p>
@@ -38,7 +47,7 @@
 				<a :href="row.attachment" target="_blank" class="text-sm font-medium text-brand-700 hover:underline">{{ row.document_type }}</a>
 				<div class="flex items-center gap-3">
 					<span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="otherStatusClass(row.status)">
-						{{ row.status || "Submitted" }}
+						{{ !row.status || row.status === "Submitted" ? "Pending verification" : row.status }}
 					</span>
 					<button type="button" class="text-xs font-medium text-red-600 hover:underline" @click="removeOther(row.name)">Delete</button>
 				</div>
@@ -72,8 +81,8 @@
 </template>
 
 <script setup>
-import { confirmAction } from "../../lib/feedback";
-import { ref } from "vue";
+import { confirmAction, notify } from "../../lib/feedback";
+import { reactive, ref } from "vue";
 import call from "../../lib/call";
 import upload from "../../lib/upload";
 
@@ -95,13 +104,27 @@ const otherFileInput = ref(null);
 const addingOther = ref(false);
 const otherError = ref("");
 
-async function uploadFixed(e, method) {
+const pendingFixed = reactive({});
+const savingFixed = ref("");
+
+function pickFixed(e, method) {
 	const file = e.target.files[0];
+	fixedError.value = "";
+	if (file) pendingFixed[method] = file;
+	e.target.value = "";
+}
+
+async function saveFixed(doc) {
+	const file = pendingFixed[doc.method];
 	if (!file) return;
+	const resubmit = !!props.applicant[doc.field];
+	savingFixed.value = doc.method;
 	fixedError.value = "";
 	try {
-		const res = await upload(method, file);
+		const res = await upload(doc.method, file);
 		if (res.success) {
+			delete pendingFixed[doc.method];
+			notify(resubmit ? "Document resubmitted successfully." : "Document uploaded successfully.");
 			emit("changed");
 		} else {
 			fixedError.value = res.message || "Upload failed.";
@@ -109,7 +132,7 @@ async function uploadFixed(e, method) {
 	} catch (err) {
 		fixedError.value = err.messages?.[0] || "Upload failed.";
 	} finally {
-		e.target.value = "";
+		savingFixed.value = "";
 	}
 }
 
@@ -125,6 +148,7 @@ async function addOther() {
 		if (res.success) {
 			otherFileInput.value.value = "";
 			otherTypeCustom.value = "";
+			notify("Document uploaded successfully.");
 			emit("changed");
 		} else {
 			otherError.value = res.message || "Upload failed.";

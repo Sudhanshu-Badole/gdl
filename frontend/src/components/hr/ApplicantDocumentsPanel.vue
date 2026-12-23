@@ -33,7 +33,7 @@
 						</a>
 						<span v-else class="text-sm text-body">Not uploaded</span>
 						<span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="statusBadgeClass(row.status)">
-							{{ row.status }}
+							{{ !row.file_url ? 'Not uploaded' : row.status === 'Submitted' ? 'Pending verification' : row.status }}
 						</span>
 						<template v-if="row.file_url && row.status !== 'Verified'">
 							<button

@@ -25,8 +25,20 @@
 			class="mt-4 inline-block cursor-pointer rounded-md border border-gray-200 px-4 py-2 text-sm font-medium text-ink hover:bg-gray-50"
 		>
 			{{ fileUrl ? "Replace" : "Upload" }}
-			<input type="file" :accept="accept" class="hidden" @change="onChange" />
+			<input ref="fileInput" type="file" :accept="accept" class="hidden" @change="onPick" />
 		</label>
+		<template v-if="pending">
+			<span class="ml-3 text-sm text-body">{{ pending.name }}</span>
+			<button
+				type="button"
+				:disabled="saving"
+				class="ml-3 rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+				@click="save"
+			>
+				{{ saving ? "Saving..." : "Save" }}
+			</button>
+			<button type="button" :disabled="saving" class="ml-2 text-sm font-medium text-body hover:underline" @click="cancel">Cancel</button>
+		</template>
 		<p class="mt-1 text-xs text-body">{{ hint }}</p>
 		<p v-if="error" class="mt-2 text-xs text-red-600">{{ error }}</p>
 	</div>
@@ -35,6 +47,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import upload from "../../lib/upload";
+import { notify } from "../../lib/feedback";
 
 const props = defineProps({
 	title: { type: String, required: true },
@@ -52,7 +65,10 @@ const emit = defineEmits(["uploaded"]);
 const error = ref("");
 const fileName = computed(() => props.fileUrl?.split("/").pop() || "");
 
-const statusLabel = computed(() => (props.fileUrl ? props.status : "Not uploaded"));
+const statusLabel = computed(() => {
+	if (!props.fileUrl) return "Not uploaded";
+	return props.status === "Submitted" ? "Pending verification" : props.status;
+});
 const statusBadgeClass = computed(() => {
 	if (!props.fileUrl) return "bg-gray-100 text-body";
 	return (
@@ -64,13 +80,30 @@ const statusBadgeClass = computed(() => {
 	);
 });
 
-async function onChange(e) {
-	const file = e.target.files[0];
-	if (!file) return;
+const fileInput = ref(null);
+const pending = ref(null);
+const saving = ref(false);
+
+function onPick(e) {
+	pending.value = e.target.files[0] || null;
+	error.value = "";
+}
+
+function cancel() {
+	pending.value = null;
+	if (fileInput.value) fileInput.value.value = "";
+}
+
+async function save() {
+	if (!pending.value) return;
+	const resubmit = !!props.fileUrl;
+	saving.value = true;
 	error.value = "";
 	try {
-		const res = await upload(props.uploadMethod, file);
+		const res = await upload(props.uploadMethod, pending.value);
 		if (res.success) {
+			notify(resubmit ? "Document resubmitted successfully." : "Document uploaded successfully.");
+			cancel();
 			emit("uploaded");
 		} else {
 			error.value = res.message || "Could not upload document.";
@@ -78,7 +111,7 @@ async function onChange(e) {
 	} catch (err) {
 		error.value = err.messages?.[0] || "Could not upload document.";
 	} finally {
-		e.target.value = "";
+		saving.value = false;
 	}
 }
 </script>

@@ -1,6 +1,6 @@
 <template>
 	<div class="flex min-h-screen bg-white">
-		<aside class="flex w-60 shrink-0 flex-col border-r border-gray-200">
+		<aside class="sticky top-0 flex h-screen w-60 shrink-0 flex-col self-start border-r border-gray-200">
 			<div class="flex items-center gap-2 border-b border-gray-200 px-5 py-4">
 				<span class="text-xl font-extrabold tracking-tight text-brand-600">G•DL</span>
 				<span class="text-sm font-semibold text-ink">GreenDigital Limited HR</span>
@@ -21,6 +21,15 @@
 					{{ item.label }}
 				</router-link>
 			</nav>
+			<div class="border-t border-gray-200 p-3">
+				<a
+					href="/app"
+					class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-body hover:bg-gray-50 hover:text-ink"
+				>
+					<span aria-hidden="true">&larr;</span>
+					Back to main dashboard
+				</a>
+			</div>
 		</aside>
 
 		<div class="flex flex-1 flex-col">
