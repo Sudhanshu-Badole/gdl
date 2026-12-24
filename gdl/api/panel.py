@@ -13,7 +13,7 @@ from frappe.utils import cint, now_datetime
 from gdl.api.response import success
 from gdl.utils.documents import tor_filename
 from gdl.utils.exam_scoring import get_exam_result_summary
-from gdl.utils.ranking import sort_by_test_score, test_scores
+from gdl.utils.ranking import consolidated_scores, sort_by_test_score, test_scores
 from gdl.utils.exceptions import gdl_error
 from gdl.utils.notifications import notify_user
 
@@ -493,6 +493,14 @@ def get_scoring_grid(interview):
 	):
 		own_scores.setdefault(r.parent, {})[r.criterion] = r.score_given
 
+	docs_by_applicant = {
+		d.name: d
+		for d in frappe.get_all(
+			"Job Applicant",
+			filters={"name": ["in", [s.job_applicant for s in sessions] or [""]]},
+			fields=["name", "gdl_national_id", "gdl_academic_certificate", "gdl_experience_letter"],
+		)
+	}
 	editable_mode = interview_doc.score_entry_mode == "Panel Self Entry"
 	rows = []
 	for s in sessions:
@@ -515,6 +523,7 @@ def get_scoring_grid(interview):
 				"submitted": submitted,
 				"locked": s.status != "Invited" or submitted,
 				"editable": editable_mode and conflict is False and s.status == "Invited" and not submitted,
+				"documents": docs_by_applicant.get(s.job_applicant) if interview_doc.panel_can_view_documents else None,
 				"scores": own_scores.get(f.name, {}) if f else {},
 				"total_score": f.total_score if f else None,
 				"others": _other_panel_scores(s.name, [c.name for c in criteria]) if submitted else None,
@@ -534,3 +543,37 @@ def get_scoring_grid(interview):
 			"rows": rows,
 		}
 	)
+
+
+@frappe.whitelist()
+def get_consolidated_scores(interview):
+	"""Final scoring sheet for the panel page (client clarification, Dec
+	2026). Shown once the panel member has confirmed "no conflict" for at
+	least one candidate. A candidate's numbers stay hidden until this panel
+	member has submitted their own score for them - the same rule that keeps
+	other panelists' scores out of view until then."""
+	require_panel()
+	user = frappe.session.user
+	if not _is_assigned(interview, user):
+		gdl_error("You are not assigned to this interview.")
+
+	own = {
+		f.interview_session: f
+		for f in frappe.get_all(
+			"Interview Panel Feedback",
+			filters={"panel_member": user, "interview_session": ["in", frappe.get_all("Interview Session", {"interview": interview}, pluck="name") or [""]]},
+			fields=["interview_session", "is_submitted", "conflict_of_interest_confirmed", "has_conflict_of_interest"],
+		)
+	}
+	if not any(f.conflict_of_interest_confirmed and not f.has_conflict_of_interest for f in own.values()):
+		return success(data={"available": False})
+
+	data = consolidated_scores(interview)
+	for row in data["rows"]:
+		f = own.get(row["session"])
+		row["visible"] = bool(f and f.is_submitted)
+		if not row["visible"]:
+			for key in ("test_pct", "interview_pct", "final_score", "rank", "state"):
+				row[key] = None
+	data["available"] = True
+	return success(data=data)

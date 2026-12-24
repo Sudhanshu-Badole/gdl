@@ -141,7 +141,7 @@ import UsersIcon from "../../components/icons/UsersIcon.vue";
 import StaffAccountForm from "../../components/hr/StaffAccountForm.vue";
 
 const boot = window.boot || {};
-const isSystemManager = computed(() => (boot.roles || []).includes("System Manager"));
+const isSystemManager = computed(() => (boot.roles || []).some((r) => r === "System Manager" || r === "HR Manager"));
 
 const loaded = ref(false);
 const settings = ref({});

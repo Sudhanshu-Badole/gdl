@@ -160,6 +160,25 @@ CUSTOM_FIELDS = {
 		},
 	],
 	"Job Opening": [
+		# Scoring-sheet weights (client clarification, Dec 2026): written test /
+		# interview split used by gdl.utils.ranking.consolidated_scores. Must
+		# total 100 (validated in gdl.utils.vacancies). Ignored when the
+		# vacancy has no written test.
+		{
+			"fieldname": "custom_test_weight",
+			"label": "Written Test Weight (%)",
+			"fieldtype": "Float",
+			"default": "30",
+			"insert_after": "custom_required_qualifications",
+		},
+		{
+			"fieldname": "custom_interview_weight",
+			"label": "Interview Weight (%)",
+			"fieldtype": "Float",
+			"default": "70",
+			"insert_after": "custom_test_weight",
+			"description": "Written test weight + interview weight must total 100.",
+		},
 		# Client feedback (Nov 2026, #1) - academic qualification + major a
 		# vacancy requires; enforced by gdl.utils.eligibility. Any ONE row
 		# satisfied by any ONE of the applicant's education entries is enough.

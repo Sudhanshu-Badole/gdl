@@ -15,6 +15,7 @@ from frappe.utils import add_days, escape_html, get_first_day, get_first_day_of_
 from gdl.api.response import success
 from gdl.utils.audit import log_action
 from gdl.utils.documents import DOCUMENT_KEYS, set_verification_status
+from gdl.utils.ranking import consolidated_scores
 from gdl.utils.exceptions import gdl_error
 from gdl.utils.notifications import notify_user, send_email_or_log
 from gdl.utils.vacancies import FILLED_STATUSES
@@ -140,6 +141,7 @@ def get_dashboard_stats():
 
 	return success(
 		data={
+			"interview_scores": _interview_scores_card(),
 			"overview": {
 				"open_vacancies": open_vacancies,
 				"applications_this_week": applications_this_week,
@@ -160,6 +162,52 @@ def get_dashboard_stats():
 			"closing_soon": closing_soon,
 		}
 	)
+
+
+def _interview_scores_card(limit=4):
+	""""Interview Scores" card: the latest interviews that have at least one
+	submitted panel score, with each candidate's consolidated result."""
+	scored = frappe.get_all(
+		"Interview Panel Feedback",
+		filters={"is_submitted": 1},
+		fields=["interview_session", "modified"],
+		order_by="modified desc",
+		limit_page_length=200,
+	)
+	session_interview = {
+		s.name: s.interview
+		for s in frappe.get_all(
+			"Interview Session",
+			filters={"name": ["in", [f.interview_session for f in scored] or [""]]},
+			fields=["name", "interview"],
+		)
+	}
+	interviews = []
+	for f in scored:
+		name = session_interview.get(f.interview_session)
+		if name and name not in interviews:
+			interviews.append(name)
+		if len(interviews) >= limit:
+			break
+
+	cards = []
+	for name in interviews:
+		schedule = frappe.db.get_value("Interview Schedule", name, ["title", "job_opening"], as_dict=True)
+		data = consolidated_scores(name)
+		cards.append(
+			{
+				"interview": name,
+				"title": schedule.title,
+				"job_opening": schedule.job_opening,
+				"job_title": frappe.db.get_value("Job Opening", schedule.job_opening, "job_title"),
+				"test_required": data["test_required"],
+				"test_weight": data["test_weight"],
+				"interview_weight": data["interview_weight"],
+				"rows": data["rows"],
+				"excluded": data["excluded"],
+			}
+		)
+	return cards
 
 
 @frappe.whitelist()

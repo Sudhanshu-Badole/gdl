@@ -14,12 +14,21 @@
 			</template>
 		</p>
 
+		<section v-if="sheet && sheet.available" class="mt-6">
+			<h2 class="mb-2 text-sm font-semibold text-ink">Interview evaluation and applicant scoring sheet</h2>
+			<ScoreSheetTable :data="sheet" />
+		</section>
+
+		<h2 v-if="sheet && sheet.available" class="mb-2 mt-8 text-sm font-semibold text-ink">Applicant evaluation and interview entry</h2>
 		<div class="mt-6 overflow-x-auto rounded-xl border border-gray-200">
 			<table class="w-full text-left text-sm">
 				<thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-body">
 					<tr>
 						<th class="px-3 py-3 font-medium">SL. No.</th>
 						<th class="px-3 py-3 font-medium">Applicant</th>
+						<th class="px-3 py-3 font-medium">CID copy</th>
+						<th class="px-3 py-3 font-medium">Educational certificate</th>
+						<th class="px-3 py-3 font-medium">Experience certificate</th>
 						<th class="px-3 py-3 font-medium">Test score</th>
 						<th class="px-3 py-3 font-medium">Attending</th>
 						<th v-for="c in data.criteria" :key="c.name" class="min-w-[8rem] px-3 py-3 font-medium normal-case">
@@ -37,6 +46,10 @@
 							<td class="px-3 py-3">
 								<p class="font-medium text-ink">{{ r.applicant_name }}</p>
 								<p class="text-xs text-body">{{ formatDateTime(r.scheduled_on) }}</p>
+							</td>
+							<td v-for="d in docCols" :key="d.field" class="px-3 py-3">
+								<a v-if="r.documents && r.documents[d.field]" :href="r.documents[d.field]" target="_blank" class="text-xs font-medium text-brand-700 hover:underline">View</a>
+								<span v-else class="text-xs text-body">—</span>
 							</td>
 							<td class="px-3 py-3 text-body">{{ r.test_score ?? "—" }}</td>
 							<td class="px-3 py-3 text-xs text-body">{{ attendanceLabel(r) }}</td>
@@ -86,7 +99,7 @@
 							</td>
 						</tr>
 						<tr v-if="openOthers === r.session">
-							<td :colspan="data.criteria.length + 6" class="bg-gray-50 px-3 pb-4 pt-2">
+							<td :colspan="data.criteria.length + 9" class="bg-gray-50 px-3 pb-4 pt-2">
 								<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-body">Other panel members' scores - {{ r.applicant_name }}</p>
 								<table class="w-full text-left text-xs">
 									<thead class="text-body">
@@ -126,6 +139,7 @@
 import { confirmAction } from "../../lib/feedback";
 import { reactive, ref, onMounted } from "vue";
 import call from "../../lib/call";
+import ScoreSheetTable from "../../components/shared/ScoreSheetTable.vue";
 
 const props = defineProps({
 	interview: { type: String, required: true },
@@ -139,6 +153,21 @@ const busy = ref("");
 const message = ref("");
 const saveError = ref("");
 const openOthers = ref("");
+const sheet = ref(null);
+const docCols = [
+	{ field: "gdl_national_id" },
+	{ field: "gdl_academic_certificate" },
+	{ field: "gdl_experience_letter" },
+];
+
+async function loadSheet() {
+	try {
+		const res = await call("gdl.api.panel.get_consolidated_scores", { interview: props.interview });
+		sheet.value = res.success ? res.data : null;
+	} catch {
+		sheet.value = null;
+	}
+}
 
 async function load() {
 	try {
@@ -157,6 +186,7 @@ async function load() {
 	} finally {
 		loaded.value = true;
 	}
+	await loadSheet();
 }
 
 onMounted(load);

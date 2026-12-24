@@ -18,7 +18,36 @@ def send_email_or_log(recipients, subject, message, log_fallback, attachments=No
 		logger.info(f"email queued for {recipients}: {subject}")
 	except frappe.OutgoingEmailError:
 		frappe.clear_last_message()
-		logger.warning(f"SMTP not configured - {log_fallback}")
+		if _queue_until_configured(recipients, subject, message, attachments):
+			logger.warning(f"no outgoing Email Account yet - email held in the Email Queue: {log_fallback}")
+		else:
+			logger.warning(f"SMTP not configured - {log_fallback}")
+
+
+def _queue_until_configured(recipients, subject, message, attachments=None):
+	"""No outgoing Email Account exists yet: frappe.sendmail refuses to even
+	queue. Build the Email Queue row ourselves, against Frappe's placeholder
+	account, so the mail (and any verification code in it) is kept as "Not
+	Sent" and goes out by itself - via the normal queue flush - once an
+	outgoing Email Account is configured and the scheduler is running.
+	"""
+	try:
+		from frappe.email.doctype.email_account.email_account import EmailAccount
+		from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+		builder = QueueBuilder(
+			recipients=recipients,
+			subject=subject,
+			message=message,
+			sender="notifications@example.com",
+			attachments=attachments,
+		)
+		builder._email_account = EmailAccount.create_dummy()
+		builder.process()
+		return True
+	except Exception:
+		frappe.log_error("Could not hold email in the Email Queue")
+		return False
 
 
 def notify_user(user, subject, document_type=None, document_name=None, link=None, dedupe_on=None):

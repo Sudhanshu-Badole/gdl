@@ -24,6 +24,19 @@
 				</div>
 			</section>
 
+			<section v-if="stats.interview_scores && stats.interview_scores.length" class="mt-8">
+				<h2 class="mb-3 text-xs font-semibold uppercase tracking-wide text-body">Interview Scores</h2>
+				<div class="space-y-6">
+					<div v-for="card in stats.interview_scores" :key="card.interview" class="rounded-xl border border-gray-200 p-4">
+						<p class="text-sm font-semibold text-ink">
+							{{ card.job_title }} <span class="font-normal text-body">- {{ card.title }}</span>
+							<router-link :to="`/HR/Vacancies/${card.job_opening}`" class="ml-2 text-xs font-medium text-brand-700 hover:underline">Open vacancy</router-link>
+						</p>
+						<div class="mt-3"><ScoreSheetTable :data="card" /></div>
+					</div>
+				</div>
+			</section>
+
 			<section class="mt-8">
 				<h2 class="mb-3 text-xs font-semibold uppercase tracking-wide text-body">Needs action</h2>
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -85,6 +98,7 @@
 import { ref, onMounted } from "vue";
 import call from "../../lib/call";
 import StatCard from "../../components/hr/StatCard.vue";
+import ScoreSheetTable from "../../components/shared/ScoreSheetTable.vue";
 import BriefcaseIcon from "../../components/icons/BriefcaseIcon.vue";
 import SendIcon from "../../components/icons/SendIcon.vue";
 import ClockIcon from "../../components/icons/ClockIcon.vue";

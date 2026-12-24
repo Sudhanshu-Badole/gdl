@@ -33,6 +33,17 @@ VACANCY_LIST_FIELDS = [
 def set_apply_route_on_save(doc, method=None):
 	if doc.job_application_route != APPLY_ROUTE:
 		doc.job_application_route = APPLY_ROUTE
+	validate_scoring_weights(doc)
+
+
+def validate_scoring_weights(doc):
+	"""Written-test + interview weights must total 100 (blank = defaults)."""
+	test_w, interview_w = doc.get("custom_test_weight"), doc.get("custom_interview_weight")
+	if test_w in (None, "") and interview_w in (None, ""):
+		return
+	test_w, interview_w = test_w or 0, interview_w or 0
+	if test_w < 0 or interview_w < 0 or round(test_w + interview_w, 6) != 100:
+		frappe.throw("Written Test Weight and Interview Weight must be zero or more and total 100%.")
 
 
 def backfill_apply_routes():

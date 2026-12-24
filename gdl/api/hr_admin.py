@@ -16,7 +16,19 @@ STAFF_ROLES = ("HR Officer", "Panel Member")
 
 
 def require_super_admin():
-	frappe.only_for("System Manager")
+	frappe.only_for(("System Manager", "HR Manager"))
+
+
+def require_manageable(user):
+	"""An HR Manager (who is not a System Manager) may only touch staff
+	accounts: never the Administrator, a System Manager, or a user who holds
+	no staff role - otherwise resetting a password would be a privilege
+	escalation."""
+	if "System Manager" in frappe.get_roles():
+		return
+	roles = set(frappe.get_all("Has Role", filters={"parent": user, "parenttype": "User"}, pluck="role"))
+	if user == "Administrator" or "System Manager" in roles or not roles & set(STAFF_ROLES):
+		gdl_error("You can only manage HR Officer and Panel Member accounts.")
 
 
 @frappe.whitelist()
@@ -85,6 +97,7 @@ def update_staff_account(user, first_name=None, last_name=None, role=None):
 	if role is not None and role not in STAFF_ROLES:
 		gdl_error("Role must be HR Officer or Panel Member.")
 
+	require_manageable(user)
 	doc = frappe.get_doc("User", user)
 	if first_name is not None:
 		doc.first_name = first_name
@@ -104,6 +117,7 @@ def update_staff_account(user, first_name=None, last_name=None, role=None):
 def set_account_enabled(user, enabled):
 	require_super_admin()
 
+	require_manageable(user)
 	enabled = 1 if frappe.utils.cint(enabled) else 0
 	frappe.db.set_value("User", user, "enabled", enabled)
 	log_action(
@@ -118,6 +132,7 @@ def set_account_enabled(user, enabled):
 def reset_staff_password(user, new_password):
 	require_super_admin()
 
+	require_manageable(user)
 	doc = frappe.get_doc("User", user)
 	doc.new_password = new_password
 	doc.flags.ignore_permissions = True

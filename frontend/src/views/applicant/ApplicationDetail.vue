@@ -35,7 +35,7 @@
 						<router-link
 							v-if="!detail.exam_schedule.pending_confirmation && (detail.exam_schedule.status === 'Invited' || detail.exam_schedule.status === 'In Progress')"
 							:to="`/exams/${detail.exam_schedule.attempt}`"
-							class="mt-2 inline-block text-sm font-medium text-brand-700 hover:underline"
+							class="mt-3 inline-block rounded-md bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700"
 						>
 							{{ detail.exam_schedule.status === "In Progress" ? "Resume test" : "Take test" }}
 						</router-link>
